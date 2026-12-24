@@ -3,7 +3,6 @@ package encrypt
 import (
 	"bytes"
 	"encoding/base64"
-	"encoding/json"
 	"net/http"
 	"testing"
 )
@@ -44,48 +43,17 @@ func TestCustomerEncryptionHeadersAndCopyConversion(t *testing.T) {
 	}
 }
 
-func TestManagedEncryptionHeadersAndContext(t *testing.T) {
+func TestManagedEncryptionHeaders(t *testing.T) {
 	sse := NewSSE()
 	headers := http.Header{}
 	SSE(SSECopy(sse)).Marshal(headers)
-	if sse.Type() != S3 || headers.Get(SseGenericHeader) != "AES256" || headers.Get(SseKmsKeyID) != "" {
+	if sse.Type() != S3 || headers.Get(SseGenericHeader) != "AES256" {
 		t.Errorf("SSE-S3 headers = %+v", headers)
 	}
 	if SSE(nil) != nil || SSECopy(nil) != nil {
 		t.Error("nil encryption unexpectedly wrapped")
 	}
-	kms, err := NewSSEKMS("key-id", map[string]string{"tenant": "storage"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	headers = http.Header{}
-	SSECopy(kms).Marshal(headers)
-	if kms.Type() != KMS || headers.Get(SseGenericHeader) != "aws:kms" || headers.Get(SseKmsKeyID) != "key-id" {
-		t.Errorf("SSE-KMS headers = %+v", headers)
-	}
-	context, err := base64.StdEncoding.DecodeString(headers.Get(SseEncryptionContext))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var decoded map[string]string
-	if err := json.Unmarshal(context, &decoded); err != nil || len(decoded) != 1 || decoded["tenant"] != "storage" {
-		t.Errorf("KMS context = %s, error = %v", context, err)
-	}
-}
 
-func TestKMSWithoutOptionsOmitsKeyIDAndContext(t *testing.T) {
-	withoutOptions, err := NewSSEKMS("", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	headers := http.Header{}
-	withoutOptions.Marshal(headers)
-	if len(headers) != 1 || headers.Get(SseGenericHeader) != "aws:kms" {
-		t.Errorf("default SSE-KMS headers = %+v", headers)
-	}
-	if sse, err := NewSSEKMS("key-id", make(chan string)); err == nil || sse != nil {
-		t.Error("non-JSON encryption context accepted")
-	}
 }
 
 func TestDefaultPBKDFProducesCustomerEncryptionKey(t *testing.T) {

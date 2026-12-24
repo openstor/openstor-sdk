@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"context"
@@ -24,7 +24,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
 	"go.yaml.in/yaml/v3"
 )
 

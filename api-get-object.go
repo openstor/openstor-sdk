@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"context"
@@ -25,7 +25,7 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
 )
 
 // GetObject wrapper function that accepts a request context
@@ -44,14 +44,6 @@ func (c *Client) GetObject(ctx context.Context, bucketName, objectName string, o
 			Code:       XMinioInvalidObjectName,
 			Message:    err.Error(),
 		}
-	}
-
-	if opts.RDMABuffer != nil && c.rdmaEnabled {
-		n, err := c.getObjectRDMA(ctx, bucketName, objectName, opts)
-		if err != nil {
-			return nil, err
-		}
-		return newRDMAObject(objectName, n), nil
 	}
 
 	gctx, cancel := context.WithCancel(ctx)
@@ -493,25 +485,6 @@ func (o *Object) Read(b []byte) (n int, err error) {
 	return response.Size, err
 }
 
-// newRDMAObject returns the Object handed back by the RDMA GET path, whose
-// payload of n bytes has already been delivered out-of-band into the caller's
-// registered buffer. The object is closed on arrival: there is nothing left to
-// read from it, only its info to report. totalSize must carry n as well as
-// objectInfo.Size, because Stat recomputes Size as totalSize-currOffset for
-// any object whose info is already set.
-func newRDMAObject(objectName string, n int64) *Object {
-	return &Object{
-		mutex:    &sync.Mutex{},
-		isClosed: true,
-		objectInfo: ObjectInfo{
-			Key:  objectName,
-			Size: n,
-		},
-		objectInfoSet: true,
-		totalSize:     n,
-	}
-}
-
 // Stat returns the ObjectInfo structure describing Object.
 // When requesting a partial object or reading has started,
 // the size returned will reflect the remaining size.
@@ -527,9 +500,8 @@ func (o *Object) Stat() (ObjectInfo, error) {
 		return ObjectInfo{}, o.prevErr
 	}
 
-	// When the object info is already known (e.g. the RDMA GET path, whose
-	// payload is delivered out-of-band so the object is created closed, or a
-	// previously completed request) report it, even for a closed object.
+	// Report already-known object info, including for a completed request or
+	// a closed object.
 	if o.objectInfoSet {
 		if o.currOffset > o.totalSize {
 			return ObjectInfo{}, io.EOF
@@ -771,7 +743,7 @@ func (o *Object) Close() (err error) {
 	return nil
 }
 
-// newObject instantiates a new *minio.Object*
+// newObject instantiates a new *openstor.Object*
 // ObjectInfo will be set by setObjectInfo
 func newObject(ctx context.Context, cancel context.CancelFunc, reqCh chan<- getRequest, resCh <-chan getResponse) *Object {
 	return &Object{

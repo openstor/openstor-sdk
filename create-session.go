@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"context"
@@ -27,9 +27,9 @@ import (
 	"path"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
-	"github.com/soulteary/otterio-sdk/v7/pkg/signer"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/signer"
 )
 
 // SessionMode - session mode type there are only two types
@@ -177,7 +177,7 @@ func (c *Client) createSessionRequest(ctx context.Context, bucketName string, se
 		signerType = credentials.SignatureAnonymous
 	}
 
-	if signerType.IsAnonymous() || signerType.IsV2() {
+	if signerType.IsAnonymous() {
 		return req, errors.New("Only signature v4 is supported for CreateSession() API")
 	}
 

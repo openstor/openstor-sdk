@@ -14,17 +14,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package minio
+package openstor
 
 import (
 	"context"
-	"encoding/base64"
 	"net/http"
 	"reflect"
 	"testing"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/encrypt"
+	"github.com/openstor/openstor-sdk/v8/pkg/encrypt"
 )
 
 func TestPutObjectOptionsValidate(t *testing.T) {
@@ -97,33 +96,11 @@ func Test_SSEHeaders(t *testing.T) {
 			initiateMultipartUploadHeaders: http.Header{},
 		},
 		"sse": {
-			sse: func() encrypt.ServerSide {
-				s, err := encrypt.NewSSEKMS("keyId", nil)
-				if err != nil {
-					t.Error(err)
-				}
-				return s
-			},
+			sse: func() encrypt.ServerSide { return encrypt.NewSSE() },
 			initiateMultipartUploadHeaders: http.Header{
-				encrypt.SseGenericHeader: []string{"aws:kms"},
-				encrypt.SseKmsKeyID:      []string{"keyId"},
+				encrypt.SseGenericHeader: []string{"AES256"},
 			},
-			headerNotAllowedAfterInit: []string{encrypt.SseGenericHeader, encrypt.SseKmsKeyID, encrypt.SseEncryptionContext},
-		},
-		"sse with context": {
-			sse: func() encrypt.ServerSide {
-				s, err := encrypt.NewSSEKMS("keyId", "context")
-				if err != nil {
-					t.Error(err)
-				}
-				return s
-			},
-			initiateMultipartUploadHeaders: http.Header{
-				encrypt.SseGenericHeader:     []string{"aws:kms"},
-				encrypt.SseKmsKeyID:          []string{"keyId"},
-				encrypt.SseEncryptionContext: []string{base64.StdEncoding.EncodeToString([]byte("\"context\""))},
-			},
-			headerNotAllowedAfterInit: []string{encrypt.SseGenericHeader, encrypt.SseKmsKeyID, encrypt.SseEncryptionContext},
+			headerNotAllowedAfterInit: []string{encrypt.SseGenericHeader},
 		},
 	}
 

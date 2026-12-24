@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"context"
@@ -27,7 +27,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/set"
+	"github.com/openstor/openstor-sdk/v8/pkg/set"
 )
 
 // MaxRetry is the maximum number of retries before stopping.

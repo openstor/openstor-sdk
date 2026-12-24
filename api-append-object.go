@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"bytes"
@@ -26,7 +26,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
 )
 
 // AppendObjectOptions https://docs.aws.amazon.com/AmazonS3/latest/userguide/directory-buckets-objects-append.html
@@ -94,8 +94,6 @@ func (opts AppendObjectOptions) validate(c *Client) (err error) {
 	switch {
 	case !c.trailingHeaderSupport:
 		return errInvalidArgument("AppendObject() requires Client with TrailingHeaders enabled")
-	case c.overrideSignerType.IsV2():
-		return errInvalidArgument("AppendObject() cannot be used with v2 signatures")
 	case s3utils.IsGoogleEndpoint(*c.endpointURL):
 		return errInvalidArgument("AppendObject() cannot be used with GCS endpoints")
 	}

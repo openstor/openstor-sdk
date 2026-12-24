@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"fmt"
@@ -23,9 +23,8 @@ import (
 	"net/url"
 	"strconv"
 	"time"
-	"unsafe"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/encrypt"
+	"github.com/openstor/openstor-sdk/v8/pkg/encrypt"
 )
 
 // AdvancedGetOptions for internal use by MinIO server - not intended for client use.
@@ -53,12 +52,6 @@ type GetObjectOptions struct {
 	Checksum bool
 	// If not nil, continue checksum hash verification on the existing data.
 	checkSumReader *checksumVerifyingReader
-
-	// RDMABuffer, when non-nil and Options.EnableRDMA=true, downloads directly
-	// into a contiguous buffer via libminiocpp.so. The returned *Object's
-	// Read() returns EOF immediately; bytes-transferred is in Stat().Size.
-	RDMABuffer     unsafe.Pointer
-	RDMABufferSize int
 
 	// To be not used by external applications
 	Internal AdvancedGetOptions

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="180" viewBox="0 0 900 180" role="img" aria-label="OpenStor Go SDK">
+  <rect width="900" height="180" fill="#0b1f33"/>
+  <text x="450" y="86" fill="#ffffff" font-family="system-ui, sans-serif" font-size="48" font-weight="700" text-anchor="middle">OpenStor Go SDK</text>
+  <text x="450" y="128" fill="#9fd3ff" font-family="system-ui, sans-serif" font-size="22" text-anchor="middle">S3-compatible object storage client</text>
+</svg>

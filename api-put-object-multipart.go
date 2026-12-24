@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"bytes"
@@ -32,8 +32,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/soulteary/otterio-sdk/v7/pkg/encrypt"
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/encrypt"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
 )
 
 func (c *Client) putObjectMultipart(ctx context.Context, bucketName, objectName string, reader io.Reader, size int64,
@@ -435,9 +435,7 @@ func (c *Client) completeMultipartUpload(ctx context.Context, bucketName, object
 
 	headers := opts.Header()
 	if s3utils.IsAmazonEndpoint(*c.endpointURL) {
-		headers.Del(encrypt.SseKmsKeyID)          // Remove X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id not supported in CompleteMultipartUpload
-		headers.Del(encrypt.SseGenericHeader)     // Remove X-Amz-Server-Side-Encryption not supported in CompleteMultipartUpload
-		headers.Del(encrypt.SseEncryptionContext) // Remove X-Amz-Server-Side-Encryption-Context not supported in CompleteMultipartUpload
+		headers.Del(encrypt.SseGenericHeader) // Remove X-Amz-Server-Side-Encryption not supported in CompleteMultipartUpload
 	}
 
 	// Instantiate all the complete multipart buffer.

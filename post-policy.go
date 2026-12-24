@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"encoding/base64"
@@ -25,8 +25,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/encrypt"
-	"github.com/soulteary/otterio-sdk/v7/pkg/tags"
+	"github.com/openstor/openstor-sdk/v8/pkg/encrypt"
+	"github.com/openstor/openstor-sdk/v8/pkg/tags"
 )
 
 // expirationDateFormat date format for expiration key in json policy.

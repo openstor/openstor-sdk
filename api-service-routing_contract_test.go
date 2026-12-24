@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"io"
@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 func TestOutpostsAndExpressUploadsSelectTheirStreamingSigner(t *testing.T) {
@@ -135,7 +135,7 @@ func TestBucketLocationFallbacksIncludeProviderSpecificDefaults(t *testing.T) {
 			case "anonymous":
 				client.credsProvider = credentials.NewStaticV4("", "", "")
 			case "invalid cached region":
-				client.credsProvider = credentials.NewStaticV2("test-id", "test-secret", "")
+				client.credsProvider = credentials.NewStaticV4("test-id", "test-secret", "")
 			}
 			got, err := client.GetBucketLocation(t.Context(), settingsBucket)
 			if got != tc.want || (err != nil) != (tc.want == "") {

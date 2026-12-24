@@ -26,8 +26,8 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/soulteary/otterio-sdk/v7"
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 func main() {
@@ -53,7 +53,7 @@ func main() {
 	// Note: my-bucketname and my-objectname are dummy values, please replace
 	// them with original values.
 
-	s3Client, err := minio.New(endpoint, &minio.Options{
+	s3Client, err := openstor.New(endpoint, &openstor.Options{
 		Creds:  credentials.NewStaticV4(accessKey, secretKey, os.Getenv("S3_SESSION_TOKEN")),
 		Secure: secure,
 	})
@@ -61,7 +61,7 @@ func main() {
 		log.Fatalln(err)
 	}
 
-	annotations, err := s3Client.ListObjectAnnotations(context.Background(), "my-bucketname", "my-objectname", minio.ListObjectAnnotationsOptions{})
+	annotations, err := s3Client.ListObjectAnnotations(context.Background(), "my-bucketname", "my-objectname", openstor.ListObjectAnnotationsOptions{})
 	if err != nil {
 		log.Fatalln(err)
 	}

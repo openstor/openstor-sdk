@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"context"
@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/cors"
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
-	"github.com/soulteary/otterio-sdk/v7/pkg/notification"
-	"github.com/soulteary/otterio-sdk/v7/pkg/tags"
+	"github.com/openstor/openstor-sdk/v8/pkg/cors"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8/pkg/notification"
+	"github.com/openstor/openstor-sdk/v8/pkg/tags"
 )
 
 const unexpectedBucketResponse = "<Error><Code>InvalidRequest</Code><Message>configuration was not applied</Message></Error>"

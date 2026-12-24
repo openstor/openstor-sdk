@@ -72,33 +72,3 @@ func TestEnvAWSRetrieve(t *testing.T) {
 		t.Errorf("Expected %v, got %v", expectedCreds, creds)
 	}
 }
-
-func TestEnvMinioRetrieve(t *testing.T) {
-	os.Clearenv()
-
-	t.Setenv("MINIO_ACCESS_KEY", "access")
-	t.Setenv("MINIO_SECRET_KEY", "secret")
-
-	e := EnvMinio{}
-	if !e.IsExpired() {
-		t.Error("Expect creds to be expired before retrieve.")
-	}
-
-	creds, err := e.RetrieveWithCredContext(defaultCredContext)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	expectedCreds := Value{
-		AccessKeyID:     "access",
-		SecretAccessKey: "secret",
-		SignerType:      SignatureV4,
-	}
-	if !reflect.DeepEqual(creds, expectedCreds) {
-		t.Errorf("Expected %v, got %v", expectedCreds, creds)
-	}
-
-	if e.IsExpired() {
-		t.Error("Expect creds to not be expired after retrieve.")
-	}
-}

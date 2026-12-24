@@ -26,9 +26,9 @@ import (
 	"os"
 	"path"
 
-	"github.com/soulteary/otterio-kits/sio"
-	"github.com/soulteary/otterio-sdk/v7"
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-kits/sio"
+	"github.com/openstor/openstor-sdk/v8"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 	"golang.org/x/crypto/argon2"
 )
 
@@ -41,7 +41,7 @@ func main() {
 
 	// New returns an Amazon S3 compatible client object. API compatibility (v2 or v4) is automatically
 	// determined based on the Endpoint value.
-	s3Client, err := minio.New("s3.amazonaws.com", &minio.Options{
+	s3Client, err := openstor.New("s3.amazonaws.com", &openstor.Options{
 		Creds:  credentials.NewStaticV4("YOUR-ACCESSKEYID", "YOUR-SECRETACCESSKEY", ""),
 		Secure: true,
 	})
@@ -73,7 +73,7 @@ func main() {
 	if err != nil {
 		log.Fatalln(err)
 	}
-	_, err = s3Client.PutObject(context.Background(), "my-bucketname", "my-objectname", encrypted, int64(encSize), minio.PutObjectOptions{})
+	_, err = s3Client.PutObject(context.Background(), "my-bucketname", "my-objectname", encrypted, int64(encSize), openstor.PutObjectOptions{})
 	if err != nil {
 		log.Fatalln(err)
 	}

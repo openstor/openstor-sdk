@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"context"
@@ -32,7 +32,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 // testWaitTimeout bounds every cross-goroutine wait in this file so a

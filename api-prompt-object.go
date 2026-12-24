@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"bytes"
@@ -24,7 +24,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
 )
 
 // PromptObject performs language model inference with the prompt and referenced object as context.

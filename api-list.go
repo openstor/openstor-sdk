@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"context"
@@ -26,7 +26,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
 )
 
 // ListBuckets list all buckets owned by this authenticated user.
@@ -813,7 +813,7 @@ func (o *ListObjectsOptions) Set(key, value string) {
 // ListObjects returns objects list after evaluating the passed options.
 //
 //	api := client.New(....)
-//	for object := range api.ListObjects(ctx, "mytestbucket", minio.ListObjectsOptions{Prefix: "starthere", Recursive:true}) {
+//	for object := range api.ListObjects(ctx, "mytestbucket", openstor.ListObjectsOptions{Prefix: "starthere", Recursive:true}) {
 //	    fmt.Println(object)
 //	}
 //
@@ -866,7 +866,7 @@ func (c *Client) ListObjects(ctx context.Context, bucketName string, opts ListOb
 // automatically stop.
 //
 //	api := client.New(....)
-//	for object := range api.ListObjectsIter(ctx, "mytestbucket", minio.ListObjectsOptions{Prefix: "starthere", Recursive:true}) {
+//	for object := range api.ListObjectsIter(ctx, "mytestbucket", openstor.ListObjectsOptions{Prefix: "starthere", Recursive:true}) {
 //	    if object.Err != nil {
 //	        // handle the errors.
 //	    }
@@ -915,7 +915,7 @@ func (c *Client) ListObjectsIter(ctx context.Context, bucketName string, opts Li
 // rejected as well.
 //
 //	api := client.New(....)
-//	for object := range api.ListUnsorted(ctx, "mytestbucket", minio.ListObjectsOptions{Prefix: "starthere", Recursive: true}) {
+//	for object := range api.ListUnsorted(ctx, "mytestbucket", openstor.ListObjectsOptions{Prefix: "starthere", Recursive: true}) {
 //	    if object.Err != nil {
 //	        // handle the errors.
 //	    }

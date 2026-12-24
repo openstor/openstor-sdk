@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 type localRequestTransport func(*http.Request) (*http.Response, error)

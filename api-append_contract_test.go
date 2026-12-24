@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"io"
@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 func TestAppendObjectUsesExistingSizeAsOffset(t *testing.T) {
@@ -100,14 +100,10 @@ func TestAppendObjectValidatesClientAndUnknownLength(t *testing.T) {
 	}{
 		{"object size must be provided", -1},
 		{"TrailingHeaders enabled", 0},
-		{"v2 signatures", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c.trailingHeaderSupport = tc.name != "TrailingHeaders enabled"
 			c.overrideSignerType = credentials.SignatureV4
-			if tc.name == "v2 signatures" {
-				c.overrideSignerType = credentials.SignatureV2
-			}
 			if _, err := c.AppendObject(t.Context(), settingsBucket, "report", strings.NewReader(""), tc.size, AppendObjectOptions{}); err == nil || !strings.Contains(err.Error(), tc.name) {
 				t.Fatalf("invalid append = %v, want %q", err, tc.name)
 			}

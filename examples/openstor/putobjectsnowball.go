@@ -30,8 +30,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7"
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 func main() {
@@ -68,7 +68,7 @@ func main() {
 
 	// New returns an Amazon S3 compatible client object. API compatibility (v2 or v4) is automatically
 	// determined based on the Endpoint value.
-	minioClient, err := minio.New(YOURENDPOINT, &minio.Options{
+	minioClient, err := openstor.New(YOURENDPOINT, &openstor.Options{
 		Creds:  credentials.NewStaticV4(YOURACCESSKEYID, YOURSECRETACCESSKEY, ""),
 		Secure: secure,
 	})
@@ -77,9 +77,9 @@ func main() {
 	}
 	minioClient.TraceOn(os.Stdout)
 
-	input := make(chan minio.SnowballObject, 1)
-	opts := minio.SnowballOptions{
-		Opts: minio.PutObjectOptions{},
+	input := make(chan openstor.SnowballObject, 1)
+	opts := openstor.SnowballOptions{
+		Opts: openstor.PutObjectOptions{},
 		// Keep in memory. We use this since we have small total payload.
 		InMemory: true,
 		// Compress data when uploading to a MinIO host.
@@ -102,7 +102,7 @@ func main() {
 			// With random size 0 -> 10000
 			size := rng.Intn(10000)
 			key := fmt.Sprintf("%s/%d-%d.bin", string(prefix), i, size)
-			input <- minio.SnowballObject{
+			input <- openstor.SnowballObject{
 				// Create path to store objects within the bucket.
 				Key:     key,
 				Size:    int64(size),
@@ -123,7 +123,7 @@ func main() {
 	// Objects successfully uploaded.
 
 	// List the content of the prefix:
-	lopts := minio.ListObjectsOptions{
+	lopts := openstor.ListObjectsOptions{
 		Recursive: true,
 		Prefix:    string(prefix) + "/",
 	}

@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/tags"
+	"github.com/openstor/openstor-sdk/v8/pkg/tags"
 )
 
 const protectedVersion = "version/one+two"

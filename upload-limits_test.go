@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"bytes"
@@ -30,7 +30,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 // A zero UploadLimits must reproduce Amazon S3's limits.
@@ -633,7 +633,7 @@ func TestPutObjectUnknownLengthTruncation(t *testing.T) {
 	}{
 		{"stream no length", nil, credentials.NewStaticV4("ak", "sk", ""), PutObjectOptions{}},
 		{"stream parallel", nil, credentials.NewStaticV4("ak", "sk", ""), PutObjectOptions{ConcurrentStreamParts: true, NumThreads: 2}},
-		{"multipart no stream", nil, credentials.NewStaticV2("ak", "sk", ""), PutObjectOptions{}},
+		{"multipart no stream", nil, credentials.NewStaticV4("ak", "sk", ""), PutObjectOptions{}},
 		{"failing trailing read", errBroken, credentials.NewStaticV4("ak", "sk", ""), PutObjectOptions{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

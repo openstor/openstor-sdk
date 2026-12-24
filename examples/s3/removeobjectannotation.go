@@ -26,8 +26,8 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/soulteary/otterio-sdk/v7"
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 func main() {
@@ -53,7 +53,7 @@ func main() {
 	// Note: my-bucketname, my-objectname and my-annotationname are dummy
 	// values, please replace them with original values.
 
-	s3Client, err := minio.New(endpoint, &minio.Options{
+	s3Client, err := openstor.New(endpoint, &openstor.Options{
 		Creds:  credentials.NewStaticV4(accessKey, secretKey, os.Getenv("S3_SESSION_TOKEN")),
 		Secure: secure,
 	})
@@ -62,7 +62,7 @@ func main() {
 	}
 
 	// Annotation deletion is permanent and irreversible.
-	err = s3Client.RemoveObjectAnnotation(context.Background(), "my-bucketname", "my-objectname", "model.labels.json", minio.RemoveObjectAnnotationOptions{})
+	err = s3Client.RemoveObjectAnnotation(context.Background(), "my-bucketname", "my-objectname", "model.labels.json", openstor.RemoveObjectAnnotationOptions{})
 	if err != nil {
 		log.Fatalln(err)
 	}

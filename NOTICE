@@ -7,3 +7,5 @@ The MinIO project contains unmodified/modified subcomponents too with
 separate copyright notices and license terms. Your use of the source
 code for these subcomponents is subject to the terms and conditions
 of Apache License Version 2.0
+
+OpenStor modifications: independently maintained under https://github.com/openstor/openstor-sdk, derived from soulteary/otterio-sdk at commit 52c4a3695de26c68ab1c508327a9a43e46d3ad0c. Prior notices and licenses remain unchanged.

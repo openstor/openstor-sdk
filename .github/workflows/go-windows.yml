@@ -32,38 +32,38 @@ jobs:
           go-version: ${{ matrix.go-version }}
         id: go
 
-      - name: Check out the reviewed OtterIO server
+      - name: Check out the reviewed OpenStor server
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: soulteary/otterio
-          ref: 4022b784cbb2e1d778411e8385f1e885d0c14216
-          path: .ci-otterio
+          repository: openstor/openstor
+          ref: main
+          path: .ci-openstor
           persist-credentials: false
-      - name: Build OtterIO
+      - name: Build OpenStor
         shell: pwsh
-        working-directory: .ci-otterio
+        working-directory: .ci-openstor
         run: |
-          go build -o "$env:RUNNER_TEMP/otterio.exe" .
+          go build -o "$env:RUNNER_TEMP/openstor.exe" .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Run local and OtterIO core tests
+      - name: Run local and OpenStor core tests
         shell: pwsh
         env:
-          OTTERIO_ROOT_USER: sdk-ci-user
-          OTTERIO_ROOT_PASSWORD: sdk-ci-disposable-password
+          OPENSTOR_ROOT_USER: sdk-ci-user
+          OPENSTOR_ROOT_PASSWORD: sdk-ci-disposable-password
           ACCESS_KEY: sdk-ci-user
           SECRET_KEY: sdk-ci-disposable-password
           ENABLE_HTTPS: "0"
         run: |
           go test -short -race ./...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $server = Start-Process -PassThru -NoNewWindow -FilePath "$env:RUNNER_TEMP/otterio.exe" -ArgumentList "server", "--address", "127.0.0.1:9000", "$env:RUNNER_TEMP/sdk-data"
+          $server = Start-Process -PassThru -NoNewWindow -FilePath "$env:RUNNER_TEMP/openstor.exe" -ArgumentList "server", "--address", "127.0.0.1:9000", "$env:RUNNER_TEMP/sdk-data"
           try {
             $ready = $false
             $lastReadinessError = "No readiness response"
             foreach ($i in 1..60) {
-              if ($server.HasExited) { throw "OtterIO exited before becoming ready" }
+              if ($server.HasExited) { throw "OpenStor exited before becoming ready" }
               try {
-                Invoke-WebRequest -UseBasicParsing -NoProxy -TimeoutSec 2 -ErrorAction Stop -UserAgent "otterio-sdk-ci" -Headers @{ Accept = "*/*" } -Uri http://127.0.0.1:9000/otterio/health/ready | Out-Null
+                Invoke-WebRequest -UseBasicParsing -NoProxy -TimeoutSec 2 -ErrorAction Stop -UserAgent "openstor-sdk-ci" -Headers @{ Accept = "*/*" } -Uri http://127.0.0.1:9000/openstor/health/ready | Out-Null
                 $ready = $true
                 break
               } catch {
@@ -71,7 +71,7 @@ jobs:
                 Start-Sleep -Seconds 1
               }
             }
-            if (-not $ready) { throw "OtterIO readiness failed: $lastReadinessError" }
+            if (-not $ready) { throw "OpenStor readiness failed: $lastReadinessError" }
             $env:SERVER_ENDPOINT = "127.0.0.1:9000"
             go test -race -count=1 -run '^(TestGetObjectCore|TestGetObjectContentEncoding|TestGetBucketPolicy|TestCoreCopyObject|TestCoreCopyObjectPart|TestCorePutObject|TestCoreGetObjectMetadata|TestCoreMultipartUpload)$' .
             if ($LASTEXITCODE -ne 0) { throw "Core tests failed with exit code $LASTEXITCODE" }

@@ -30,19 +30,6 @@ type stsContractCase struct {
 func stsContractCases() []stsContractCase {
 	return []stsContractCase{
 		{
-			action: "AssumeRoleWithLDAPIdentity",
-			provider: &LDAPIdentity{
-				LDAPUsername: "user+name", LDAPPassword: "test + password",
-				Policy: "test policy", RequestedExpiry: 12 * time.Minute, ConfigName: "directory",
-				TokenRevokeType: "first",
-			},
-			fields: map[string]string{
-				"LDAPUsername": "user+name", "LDAPPassword": "test + password",
-				"Policy": "test policy", "DurationSeconds": "720", "ConfigName": "directory",
-				"TokenRevokeType": "first",
-			},
-		},
-		{
 			action: "AssumeRoleWithWebIdentity",
 			provider: &STSWebIdentity{
 				GetWebIDTokenExpiry: func() (*WebIdentityToken, error) {

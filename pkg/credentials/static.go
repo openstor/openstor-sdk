@@ -23,16 +23,6 @@ type Static struct {
 	Value
 }
 
-// NewStaticV2 returns a pointer to a new Credentials object
-// wrapping a static credentials value provider, signature is
-// set to v2. If access and secret are not specified then
-// regardless of signature type set it Value will return
-// as anonymous.
-func NewStaticV2(id, secret, token string) *Credentials {
-	return NewStatic(id, secret, token, SignatureV2)
-}
-
-// NewStaticV4 is similar to NewStaticV2 with similar considerations.
 func NewStaticV4(id, secret, token string) *Credentials {
 	return NewStatic(id, secret, token, SignatureV4)
 }

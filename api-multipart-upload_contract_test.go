@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"encoding/xml"
@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 const contractUploadID = "attempt+one/two"
@@ -23,14 +23,14 @@ func multipartUploadClient(t *testing.T, v2 bool, limits UploadLimits, handler h
 	t.Cleanup(server.Close)
 	creds := credentials.NewStaticV4("test-access", "test-secret", "")
 	if v2 {
-		creds = credentials.NewStaticV2("test-access", "test-secret", "")
+		creds = credentials.NewStaticV4("test-access", "test-secret", "")
 	}
 	client, err := New(server.Listener.Addr().String(), &Options{Creds: creds, Region: "us-east-1", UploadLimits: &limits})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if v2 {
-		client.overrideSignerType = credentials.SignatureV2
+		client.overrideSignerType = credentials.SignatureV4
 	}
 	return client
 }
@@ -225,49 +225,6 @@ func TestMultipartUploadAbortsAfterSourceOrCompletionError(t *testing.T) {
 			}
 			if got := aborts.Load(); got != 1 {
 				t.Errorf("abort count = %d, want 1", got)
-			}
-		})
-	}
-}
-
-func TestVersion2MultipartFallsBackWithinSinglePutLimit(t *testing.T) {
-	const contents = "abcdef"
-	for _, tc := range []struct {
-		name  string
-		limit int64
-	}{
-		{"allowed", 6},
-		{"too large", 5},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var puts atomic.Int32
-			client := multipartUploadClient(t, true, UploadLimits{MinPartSize: 1, MaxSinglePutObjectSize: tc.limit}, func(w http.ResponseWriter, r *http.Request) {
-				switch {
-				case r.Method == http.MethodPost && r.URL.Query().Has("uploads"):
-					w.WriteHeader(http.StatusForbidden)
-					io.WriteString(w, "<Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>")
-				case r.Method == http.MethodPut && r.URL.RawQuery == "":
-					puts.Add(1)
-					body, err := io.ReadAll(r.Body)
-					if err != nil || string(body) != contents {
-						t.Errorf("fallback body = %q, %v", body, err)
-					}
-					w.Header().Set("ETag", "fallback-etag")
-				default:
-					t.Errorf("unexpected fallback request = %s %s", r.Method, r.URL)
-					w.WriteHeader(http.StatusBadRequest)
-				}
-			})
-			result, err := client.PutObject(t.Context(), settingsBucket, annotationObject, strings.NewReader(contents),
-				int64(len(contents)), PutObjectOptions{PartSize: 4})
-			if tc.limit < int64(len(contents)) {
-				if ToErrorResponse(err).Code != "EntityTooLarge" || puts.Load() != 0 {
-					t.Fatalf("size limit error = %v, single PUTs = %d", err, puts.Load())
-				}
-				return
-			}
-			if err != nil || puts.Load() != 1 || result.ETag != "fallback-etag" || result.Size != int64(len(contents)) {
-				t.Fatalf("fallback result = %+v, %v; single PUTs = %d", result, err, puts.Load())
 			}
 		})
 	}

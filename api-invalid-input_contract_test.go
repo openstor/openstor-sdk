@@ -1,12 +1,12 @@
-package minio
+package openstor
 
 import (
 	"context"
 	"net/http"
 	"testing"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/notification"
-	"github.com/soulteary/otterio-sdk/v7/pkg/sse"
+	"github.com/openstor/openstor-sdk/v8/pkg/notification"
+	"github.com/openstor/openstor-sdk/v8/pkg/sse"
 )
 
 type bucketMetadataOperation func(context.Context, *Client, string) error

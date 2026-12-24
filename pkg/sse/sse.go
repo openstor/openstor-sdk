@@ -19,12 +19,9 @@ package sse
 
 import "encoding/xml"
 
-// ApplySSEByDefault defines default encryption configuration, KMS or SSE. To activate
-// KMS, SSEAlgoritm needs to be set to "aws:kms"
-// Minio currently does not support Kms.
+// ApplySSEByDefault defines the default server-side encryption configuration.
 type ApplySSEByDefault struct {
-	KmsMasterKeyID string `xml:"KMSMasterKeyID,omitempty"`
-	SSEAlgorithm   string `xml:"SSEAlgorithm"`
+	SSEAlgorithm string `xml:"SSEAlgorithm"`
 }
 
 // Rule layer encapsulates default encryption configuration
@@ -45,20 +42,6 @@ func NewConfigurationSSES3() *Configuration {
 			{
 				Apply: ApplySSEByDefault{
 					SSEAlgorithm: "AES256",
-				},
-			},
-		},
-	}
-}
-
-// NewConfigurationSSEKMS initializes a new SSE-KMS configuration
-func NewConfigurationSSEKMS(kmsMasterKey string) *Configuration {
-	return &Configuration{
-		Rules: []Rule{
-			{
-				Apply: ApplySSEByDefault{
-					KmsMasterKeyID: kmsMasterKey,
-					SSEAlgorithm:   "aws:kms",
 				},
 			},
 		},

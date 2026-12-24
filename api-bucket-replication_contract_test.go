@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"encoding/json"
@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/soulteary/otterio-sdk/v7/pkg/replication"
+	"github.com/openstor/openstor-sdk/v8/pkg/replication"
 )
 
 func TestBucketReplicationConfiguration(t *testing.T) {
@@ -78,7 +78,7 @@ func verifyReplicationUpload(t *testing.T, r *http.Request, role string) {
 }
 
 func TestBucketReplicationMetricsAndResync(t *testing.T) {
-	const arn = "arn:otterio:replication::zone/target+1"
+	const arn = "arn:openstor:replication::zone/target+1"
 	const canceledID = "reset-canceled"
 	client := newTestStatClient(t, func(w http.ResponseWriter, r *http.Request) {
 		writeReplicationOperationResponse(t, w, r, arn, canceledID)

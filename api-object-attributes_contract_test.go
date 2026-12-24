@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"bytes"
@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/encrypt"
+	"github.com/openstor/openstor-sdk/v8/pkg/encrypt"
 )
 
 func TestGetObjectAttributesRequestAndParts(t *testing.T) {

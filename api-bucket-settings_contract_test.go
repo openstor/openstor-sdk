@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"context"
@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/lifecycle"
-	"github.com/soulteary/otterio-sdk/v7/pkg/notification"
-	"github.com/soulteary/otterio-sdk/v7/pkg/policy"
-	"github.com/soulteary/otterio-sdk/v7/pkg/sse"
-	"github.com/soulteary/otterio-sdk/v7/pkg/tags"
+	"github.com/openstor/openstor-sdk/v8/pkg/lifecycle"
+	"github.com/openstor/openstor-sdk/v8/pkg/notification"
+	"github.com/openstor/openstor-sdk/v8/pkg/policy"
+	"github.com/openstor/openstor-sdk/v8/pkg/sse"
+	"github.com/openstor/openstor-sdk/v8/pkg/tags"
 )
 
 const settingsBucket = "contract-bucket"

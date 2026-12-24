@@ -49,7 +49,7 @@ jobs:
         run: make examples
 
   integration:
-    name: OtterIO core integration
+    name: OpenStor core integration
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -58,45 +58,45 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-go-ci
         with:
-          purpose: otterio-integration
-      - name: Check out the reviewed OtterIO server
+          purpose: openstor-integration
+      - name: Check out the reviewed OpenStor server
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: soulteary/otterio
-          ref: 4022b784cbb2e1d778411e8385f1e885d0c14216
-          path: .ci-otterio
+          repository: openstor/openstor
+          ref: main
+          path: .ci-openstor
           persist-credentials: false
-      - name: Build OtterIO
-        working-directory: .ci-otterio
-        run: go build -o "$RUNNER_TEMP/otterio" .
-      - name: Run local and OtterIO core tests
+      - name: Build OpenStor
+        working-directory: .ci-openstor
+        run: go build -o "$RUNNER_TEMP/openstor" .
+      - name: Run local and OpenStor core tests
         env:
-          OTTERIO_ROOT_USER: sdk-ci-user
-          OTTERIO_ROOT_PASSWORD: sdk-ci-disposable-password
+          OPENSTOR_ROOT_USER: sdk-ci-user
+          OPENSTOR_ROOT_PASSWORD: sdk-ci-disposable-password
           ACCESS_KEY: sdk-ci-user
           SECRET_KEY: sdk-ci-disposable-password
           ENABLE_HTTPS: "0"
         run: |
           go test -short -race ./...
-          "$RUNNER_TEMP/otterio" server --address 127.0.0.1:9000 "$RUNNER_TEMP/sdk-data" >"$RUNNER_TEMP/otterio.log" 2>&1 &
+          "$RUNNER_TEMP/openstor" server --address 127.0.0.1:9000 "$RUNNER_TEMP/sdk-data" >"$RUNNER_TEMP/openstor.log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           ready=false
           for _ in $(seq 1 60); do
-            if curl -sf http://127.0.0.1:9000/otterio/health/ready >/dev/null; then ready=true; break; fi
+            if curl -sf http://127.0.0.1:9000/openstor/health/ready >/dev/null; then ready=true; break; fi
             sleep 1
           done
-          if [ "$ready" != true ]; then cat "$RUNNER_TEMP/otterio.log"; exit 1; fi
+          if [ "$ready" != true ]; then cat "$RUNNER_TEMP/openstor.log"; exit 1; fi
           SERVER_ENDPOINT=127.0.0.1:9000 go test -race -count=1 -run '^(TestGetObjectCore|TestGetObjectContentEncoding|TestGetBucketPolicy|TestCoreCopyObject|TestCoreCopyObjectPart|TestCorePutObject|TestCoreGetObjectMetadata|TestCoreMultipartUpload)$' .
 
   # Require both parallel jobs before marking the Linux checks complete.
   build:
-    name: Test on Go 1.27.4 and ubuntu-latest
+    name: Test on Go 1.27.5 and ubuntu-latest
     if: always()
     needs: [checks, integration]
     runs-on: ubuntu-latest
     steps:
-      - name: Require lint, examples, race and OtterIO core tests
+      - name: Require lint, examples, race and OpenStor core tests
         env:
           CHECKS_RESULT: ${{ needs.checks.result }}
           INTEGRATION_RESULT: ${{ needs.integration.result }}

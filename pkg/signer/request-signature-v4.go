@@ -26,7 +26,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
 )
 
 // Signature and API related constants.

@@ -18,7 +18,7 @@
 package policy
 
 import (
-	"github.com/soulteary/otterio-sdk/v7/pkg/set"
+	"github.com/openstor/openstor-sdk/v8/pkg/set"
 )
 
 // ConditionKeyMap - map of policy condition key and value.

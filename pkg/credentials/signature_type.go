@@ -17,7 +17,10 @@
 
 package credentials
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // SignatureType is type of Authorization requested for a given HTTP request.
 type SignatureType int
@@ -27,15 +30,9 @@ const (
 	// SignatureDefault is always set to v4.
 	SignatureDefault SignatureType = iota
 	SignatureV4
-	SignatureV2
 	SignatureV4Streaming
 	SignatureAnonymous // Anonymous signature signifies, no signature.
 )
-
-// IsV2 - is signature SignatureV2?
-func (s SignatureType) IsV2() bool {
-	return s == SignatureV2
-}
 
 // IsV4 - is signature SignatureV4?
 func (s SignatureType) IsV4() bool {
@@ -55,9 +52,7 @@ func (s SignatureType) IsAnonymous() bool {
 // Stringer humanized version of signature type,
 // strings returned here are case insensitive.
 func (s SignatureType) String() string {
-	if s.IsV2() {
-		return "S3v2"
-	} else if s.IsV4() {
+	if s.IsV4() {
 		return "S3v4"
 	} else if s.IsStreamingV4() {
 		return "S3v4Streaming"
@@ -65,13 +60,13 @@ func (s SignatureType) String() string {
 	return "Anonymous"
 }
 
-func parseSignatureType(str string) SignatureType {
-	if strings.EqualFold(str, "S3v4") {
-		return SignatureV4
-	} else if strings.EqualFold(str, "S3v2") {
-		return SignatureV2
-	} else if strings.EqualFold(str, "S3v4Streaming") {
-		return SignatureV4Streaming
+func parseSignatureType(str string) (SignatureType, error) {
+	switch {
+	case str == "" || strings.EqualFold(str, "S3v4"):
+		return SignatureV4, nil
+	case strings.EqualFold(str, "S3v4Streaming"):
+		return SignatureV4Streaming, nil
+	default:
+		return SignatureAnonymous, fmt.Errorf("credentials: unsupported signature type %q", str)
 	}
-	return SignatureAnonymous
 }

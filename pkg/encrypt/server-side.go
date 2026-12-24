@@ -20,7 +20,6 @@ package encrypt
 import (
 	"crypto/md5"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -28,13 +27,8 @@ import (
 )
 
 const (
-	// SseGenericHeader is the AWS SSE header used for SSE-S3 and SSE-KMS.
+	// SseGenericHeader is the AWS SSE-S3 header.
 	SseGenericHeader = "X-Amz-Server-Side-Encryption"
-
-	// SseKmsKeyID is the AWS SSE-KMS key id.
-	SseKmsKeyID = SseGenericHeader + "-Aws-Kms-Key-Id"
-	// SseEncryptionContext is the AWS SSE-KMS Encryption Context data.
-	SseEncryptionContext = SseGenericHeader + "-Context"
 
 	// SseCustomerAlgorithm is the AWS SSE-C algorithm HTTP header key.
 	SseCustomerAlgorithm = SseGenericHeader + "-Customer-Algorithm"
@@ -68,15 +62,12 @@ var DefaultPBKDF PBKDF = func(password, salt []byte) ServerSide {
 // Type is the server-side-encryption method. It represents one of
 // the following encryption methods:
 //   - SSE-C: server-side-encryption with customer provided keys
-//   - KMS:   server-side-encryption with managed keys
 //   - S3:    server-side-encryption using S3 storage encryption
 type Type string
 
 const (
 	// SSEC represents server-side-encryption with customer provided keys
 	SSEC Type = "SSE-C"
-	// KMS represents server-side-encryption with managed keys
-	KMS Type = "KMS"
 	// S3 represents server-side-encryption using S3 storage encryption
 	S3 Type = "S3"
 )
@@ -95,18 +86,6 @@ type ServerSide interface {
 // NewSSE returns a server-side-encryption using S3 storage encryption.
 // Using SSE-S3 the server will encrypt the object with server-managed keys.
 func NewSSE() ServerSide { return s3{} }
-
-// NewSSEKMS returns a new server-side-encryption using SSE-KMS and the provided Key Id and context.
-func NewSSEKMS(keyID string, context interface{}) (ServerSide, error) {
-	if context == nil {
-		return kms{key: keyID, hasContext: false}, nil
-	}
-	serializedContext, err := json.Marshal(context)
-	if err != nil {
-		return nil, err
-	}
-	return kms{key: keyID, context: serializedContext, hasContext: true}, nil
-}
 
 // NewSSEC returns a new server-side-encryption using SSE-C and the provided key.
 // The key must be 32 bytes long.
@@ -177,21 +156,3 @@ type s3 struct{}
 func (s s3) Type() Type { return S3 }
 
 func (s s3) Marshal(h http.Header) { h.Set(SseGenericHeader, "AES256") }
-
-type kms struct {
-	key        string
-	context    []byte
-	hasContext bool
-}
-
-func (s kms) Type() Type { return KMS }
-
-func (s kms) Marshal(h http.Header) {
-	h.Set(SseGenericHeader, "aws:kms")
-	if s.key != "" {
-		h.Set(SseKmsKeyID, s.key)
-	}
-	if s.hasContext {
-		h.Set(SseEncryptionContext, base64.StdEncoding.EncodeToString(s.context))
-	}
-}

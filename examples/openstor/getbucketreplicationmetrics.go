@@ -27,8 +27,8 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/soulteary/otterio-sdk/v7"
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 func main() {
@@ -59,7 +59,7 @@ func main() {
 
 	// New returns an Amazon S3 compatible client object. API compatibility (v2 or v4) is automatically
 	// determined based on the Endpoint value.
-	s3Client, err := minio.New(endpoint, &minio.Options{
+	s3Client, err := openstor.New(endpoint, &openstor.Options{
 		Creds:  credentials.NewStaticV4(accessKey, secretKey, os.Getenv("S3_SESSION_TOKEN")),
 		Secure: secure,
 	})

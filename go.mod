@@ -1,6 +1,6 @@
-module github.com/soulteary/otterio-sdk/v7
+module github.com/openstor/openstor-sdk/v8
 
-go 1.27.4
+go 1.27.5
 
 tool github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 
@@ -10,9 +10,9 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/klauspost/compress v1.20.5
 	github.com/klauspost/crc32 v1.3.0
+	github.com/openstor/openstor-kits/crc64nvme v1.1.7
+	github.com/openstor/openstor-kits/md5-simd v1.2.5
 	github.com/rs/xid v1.6.0
-	github.com/soulteary/otterio-kits/crc64nvme v1.1.5
-	github.com/soulteary/otterio-kits/md5-simd v1.2.3
 	github.com/tinylib/msgp v1.6.5
 	github.com/zeebo/xxh3 v1.1.0
 	go.yaml.in/yaml/v3 v3.0.6

@@ -1,14 +1,14 @@
-# OtterIO Go SDK API reference
+# OpenStor Go SDK API reference
 
-[English quick start](../README.md) · [中文快速开始](../README_zh_CN.md) · [Go package documentation](https://pkg.go.dev/github.com/soulteary/otterio-sdk/v7)
+[English quick start](../README.md) · [中文快速开始](../README_zh_CN.md) · [Go package documentation](https://pkg.go.dev/github.com/openstor/openstor-sdk/v8)
 
-This reference describes the client in this repository. The module path is `github.com/soulteary/otterio-sdk/v7`; the Go package name remains `minio`. Use the same module prefix for helper imports such as `pkg/credentials`, `pkg/encrypt`, and `pkg/notification`.
+This reference describes the client in this repository. The module path is `github.com/openstor/openstor-sdk/v8`; the Go package name is `openstor`. Use the same module prefix for helper imports such as `pkg/credentials`, `pkg/encrypt`, and `pkg/notification`.
 
-API availability depends on the target server. MinIO/AIStor extension descriptions identify inherited upstream APIs; they do not imply that the OtterIO server implements those extensions. AWS-specific operations require the corresponding AWS service. Check the target server's documentation and test the features your application uses.
+API availability depends on the target server. MinIO/AIStor extension descriptions identify inherited upstream APIs; they do not imply that the OpenStor server implements those extensions. AWS-specific operations require the corresponding AWS service. Check the target server's documentation and test the features your application uses.
 
-Except for examples with a complete `package main`, snippets assume an initialized `minioClient` and the relevant imports and input values. They are not standalone programs. Network calls accept a context; check operation and reader errors and close returned readers.
+Except for examples with a complete `package main`, snippets assume an initialized `client` and the relevant imports and input values. They are not standalone programs. Network calls accept a context; check operation and reader errors and close returned readers.
 
-## Initialize an OtterIO or S3-compatible client
+## Initialize an OpenStor or S3-compatible client
 
 Set the connection variables as described in the [quick start](../README.md#quick-start-upload-and-read-an-object). Pass the S3 API address, not a separate web console address. A `host:port` endpoint is sufficient; `Secure` selects HTTP or HTTPS. An explicit URL scheme must agree with `Secure`, and the endpoint must not contain a bucket or object path.
 
@@ -20,8 +20,8 @@ import (
 	"os"
 	"strconv"
 
-	minio "github.com/soulteary/otterio-sdk/v7"
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	openstor "github.com/openstor/openstor-sdk/v8"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 func main() {
@@ -39,14 +39,14 @@ func main() {
 			log.Fatal(err)
 		}
 	}
-	minioClient, err := minio.New(endpoint, &minio.Options{
+	client, err := openstor.New(endpoint, &openstor.Options{
 		Creds:  credentials.NewStaticV4(accessKeyID, secretAccessKey, ""),
 		Secure: secure,
 	})
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("Configured S3 endpoint: %s", minioClient.EndpointURL())
+	log.Printf("Configured S3 endpoint: %s", client.EndpointURL())
 }
 ```
 
@@ -63,8 +63,8 @@ import (
 	"log"
 	"os"
 
-	minio "github.com/soulteary/otterio-sdk/v7"
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	openstor "github.com/openstor/openstor-sdk/v8"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 func main() {
@@ -73,7 +73,7 @@ func main() {
 	if accessKeyID == "" || secretAccessKey == "" {
 		log.Fatal("Set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY")
 	}
-	s3Client, err := minio.New("s3.amazonaws.com", &minio.Options{
+	s3Client, err := openstor.New("s3.amazonaws.com", &openstor.Options{
 		Creds:  credentials.NewStaticV4(accessKeyID, secretAccessKey, os.Getenv("AWS_SESSION_TOKEN")),
 		Secure: true,
 	})
@@ -102,7 +102,6 @@ func main() {
 | [`RemoveBucketReplication`](#RemoveBucketReplication)         | [`GetObjectRetention`](#GetObjectRetention)         |                                               | [`GetObjectLockConfig`](#GetObjectLockConfig)                 |                                                       |
 | [`GetBucketReplicationMetrics`](#GetBucketReplicationMetrics) | [`PutObjectLegalHold`](#PutObjectLegalHold)         |                                               | [`EnableVersioning`](#EnableVersioning)                       |                                                       |
 | [`GetBucketLocation`](#GetBucketLocation)                     | [`GetObjectLegalHold`](#GetObjectLegalHold)         |                                               | [`SuspendVersioning`](#SuspendVersioning)                     |                                                       |
-|                                                               | [`SelectObjectContent`](#SelectObjectContent)       |                                               | [`GetBucketVersioning`](#GetBucketVersioning)                 |                                                       |
 |                                                               | [`PutObjectTagging`](#PutObjectTagging)             |                                               |                                                               |                                                       |
 |                                                               | [`GetObjectTagging`](#GetObjectTagging)             |                                               |                                                               |                                                       |
 |                                                               | [`RemoveObjectTagging`](#RemoveObjectTagging)       |                                               |                                                               |                                                       |
@@ -127,9 +126,9 @@ Initializes a new client object.
 | Param      | Type            | Description                           |
 | :--------- | :-------------- | :------------------------------------ |
 | `endpoint` | _string_        | S3 API host or host:port; an optional HTTP(S) scheme must match `Secure`; no bucket or object path |
-| `opts`     | _*minio.Options_ | Non-nil options for constructing a new client |
+| `opts`     | _*openstor.Options_ | Non-nil options for constructing a new client |
 
-**minio.Options**
+**openstor.Options**
 
 | Field               | Type                        | Description                                                                  |
 | :------------------ | :-------------------------- | :--------------------------------------------------------------------------- |
@@ -185,7 +184,7 @@ Creates a new bucket.
 
 ```go
 // Create a bucket at region 'us-east-1' with object locking enabled.
-err = minioClient.MakeBucket(context.Background(), "mybucket", minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+err = client.MakeBucket(context.Background(), "mybucket", openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 if err != nil {
 	fmt.Println(err)
 	return
@@ -202,9 +201,9 @@ Lists all buckets.
 | Param        | Type                 | Description                                         |
 | ------------ | -------------------- | --------------------------------------------------- |
 | `ctx`        | _context.Context_    | Custom context for timeout/cancellation of the call |
-| `bucketList` | _[]minio.BucketInfo_ | Lists of all buckets                                |
+| `bucketList` | _[]openstor.BucketInfo_ | Lists of all buckets                                |
 
-**minio.BucketInfo**
+**openstor.BucketInfo**
 
 | Field                 | Type        | Description             |
 | --------------------- | ----------- | ----------------------- |
@@ -214,7 +213,7 @@ Lists all buckets.
 **Example**
 
 ```go
-buckets, err := minioClient.ListBuckets(context.Background())
+buckets, err := client.ListBuckets(context.Background())
 if err != nil {
 	fmt.Println(err)
 	return
@@ -247,7 +246,7 @@ Checks if a bucket exists.
 **Example**
 
 ```go
-found, err := minioClient.BucketExists(context.Background(), "mybucket")
+found, err := client.BucketExists(context.Background(), "mybucket")
 if err != nil {
 	fmt.Println(err)
 	return
@@ -273,7 +272,7 @@ Removes a bucket, bucket should be empty to be successfully removed.
 **Example**
 
 ```go
-err = minioClient.RemoveBucket(context.Background(), "mybucket")
+err = client.RemoveBucket(context.Background(), "mybucket")
 if err != nil {
 	fmt.Println(err)
 	return
@@ -298,9 +297,9 @@ Lists objects in a bucket.
 
 | Param        | Type                    | Description                                                                           |
 | :----------- | :---------------------- | :------------------------------------------------------------------------------------ |
-| `objectInfo` | _chan minio.ObjectInfo_ | Read channel for all objects in the bucket, the object is of the format listed below: |
+| `objectInfo` | _chan openstor.ObjectInfo_ | Read channel for all objects in the bucket, the object is of the format listed below: |
 
-**minio.ObjectInfo**
+**openstor.ObjectInfo**
 
 | Field                     | Type        | Description                        |
 | :------------------------ | :---------- | :--------------------------------- |
@@ -314,7 +313,7 @@ ctx, cancel := context.WithCancel(context.Background())
 
 defer cancel()
 
-objectCh := minioClient.ListObjects(ctx, "mybucket", minio.ListObjectsOptions{
+objectCh := client.ListObjects(ctx, "mybucket", openstor.ListObjectsOptions{
 	Prefix:    "myprefix",
 	Recursive: true,
 })
@@ -345,17 +344,17 @@ Lists objects in a bucket using an iterator. This is a modern Go 1.23+ alternati
 
 | Param      | Type                         | Description                         |
 | :--------- | :--------------------------- | :---------------------------------- |
-| `iterator` | _iter.Seq[minio.ObjectInfo]_ | Iterator yielding ObjectInfo values |
+| `iterator` | _iter.Seq[openstor.ObjectInfo]_ | Iterator yielding ObjectInfo values |
 
 **Example**
 
 ```go
-opts := minio.ListObjectsOptions{
+opts := openstor.ListObjectsOptions{
 	Prefix:    "myprefix",
 	Recursive: true,
 }
 
-for object := range minioClient.ListObjectsIter(context.Background(), "mybucket", opts) {
+for object := range client.ListObjectsIter(context.Background(), "mybucket", opts) {
 	if object.Err != nil {
 		fmt.Println(object.Err)
 		return
@@ -383,9 +382,9 @@ Lists partially uploaded objects in a bucket.
 
 | Param           | Type                             | Description                                         |
 | :-------------- | :------------------------------- | :-------------------------------------------------- |
-| `multiPartInfo` | _chan minio.ObjectMultipartInfo_ | Emits multipart objects of the format listed below: |
+| `multiPartInfo` | _chan openstor.ObjectMultipartInfo_ | Emits multipart objects of the format listed below: |
 
-**minio.ObjectMultipartInfo**
+**openstor.ObjectMultipartInfo**
 
 | Field                       | Type     | Description                               |
 | :-------------------------- | :------- | :---------------------------------------- |
@@ -397,7 +396,7 @@ Lists partially uploaded objects in a bucket.
 
 ```go
 isRecursive := true // Recursively list everything at 'myprefix'
-multiPartObjectCh := minioClient.ListIncompleteUploads(context.Background(), "mybucket", "myprefix", isRecursive)
+multiPartObjectCh := client.ListIncompleteUploads(context.Background(), "mybucket", "myprefix", isRecursive)
 for multiPartObject := range multiPartObjectCh {
 	if multiPartObject.Err != nil {
 		fmt.Println(multiPartObject.Err)
@@ -433,7 +432,7 @@ if err != nil {
 	log.Fatalln(err)
 }
 
-err = minioClient.SetBucketTagging(context.Background(), "my-bucketname", tags)
+err = client.SetBucketTagging(context.Background(), "my-bucketname", tags)
 if err != nil {
 	log.Fatalln(err)
 }
@@ -461,7 +460,7 @@ Gets tags of a bucket.
 **Example**
 
 ```go
-tags, err := minioClient.GetBucketTagging(context.Background(), "my-bucketname")
+tags, err := client.GetBucketTagging(context.Background(), "my-bucketname")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -485,7 +484,7 @@ Removes all tags on a bucket.
 **Example**
 
 ```go
-err := minioClient.RemoveBucketTagging(context.Background(), "my-bucketname")
+err := client.RemoveBucketTagging(context.Background(), "my-bucketname")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -519,7 +518,7 @@ A server without append support may **overwrite the object** instead of appendin
 | `info` | _minio.UploadInfo_ | Information about the appended object |
 | `err` | _error_ | Operation error |
 
-**minio.AppendObjectOptions**
+**openstor.AppendObjectOptions**
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
@@ -527,7 +526,7 @@ A server without append support may **overwrite the object** instead of appendin
 | `opts.ChunkSize` | _uint64_ | Maximum size per append request |
 | `opts.DisableContentSha256` | _bool_ | Disable SHA-256 payload hashing |
 
-**minio.UploadInfo**
+**openstor.UploadInfo**
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
@@ -539,7 +538,7 @@ A server without append support may **overwrite the object** instead of appendin
 **Example**
 
 ```go
-appendClient, err := minio.New(endpoint, &minio.Options{
+appendClient, err := openstor.New(endpoint, &openstor.Options{
 	Creds:           credentials.NewStaticV4(accessKeyID, secretAccessKey, ""),
 	Secure:          secure,
 	TrailingHeaders: true,
@@ -549,7 +548,7 @@ if err != nil {
 }
 data := []byte("appended data\n")
 info, err := appendClient.AppendObject(context.Background(), "my-bucket-name", "my-object-name",
-	bytes.NewReader(data), int64(len(data)), minio.AppendObjectOptions{})
+	bytes.NewReader(data), int64(len(data)), openstor.AppendObjectOptions{})
 if err != nil {
 	log.Fatalln(err)
 }
@@ -571,11 +570,11 @@ Returns a stream of the object data. Most of the common errors occur when readin
 | `objectName` | _string_                 | Name of the object                                                               |
 | `opts`       | _minio.GetObjectOptions_ | Options for GET requests specifying additional options like encryption, If-Match |
 
-**minio.GetObjectOptions**
+**openstor.GetObjectOptions**
 
 | Field                       | Type                       | Description                                                                                                                                           |
 | :-------------------------- | :------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `opts.ServerSideEncryption` | _encrypt.ServerSide_       | Interface provided by `encrypt` package to specify server-side-encryption. (For more information see https://godoc.org/github.com/soulteary/otterio-sdk/v7\) |
+| `opts.ServerSideEncryption` | _encrypt.ServerSide_       | Interface provided by `encrypt` package to specify server-side-encryption. (For more information see https://godoc.org/github.com/openstor/openstor-sdk/v8\) |
 | `opts.Internal`             | _minio.AdvancedGetOptions_ | This option is intended for internal use by MinIO server. This option should not be set unless the application is aware of intended use.              |
 
 **Return Value**
@@ -587,7 +586,7 @@ Returns a stream of the object data. Most of the common errors occur when readin
 **Example**
 
 ```go
-object, err := minioClient.GetObject(context.Background(), "mybucket", "myobject", minio.GetObjectOptions{})
+object, err := client.GetObject(context.Background(), "mybucket", "myobject", openstor.GetObjectOptions{})
 if err != nil {
 	fmt.Println(err)
 	return
@@ -626,7 +625,7 @@ Downloads and saves the object as a file in the local filesystem.
 **Example**
 
 ```go
-err = minioClient.FGetObject(context.Background(), "mybucket", "myobject", "/tmp/myobject", minio.GetObjectOptions{})
+err = client.FGetObject(context.Background(), "mybucket", "myobject", "/tmp/myobject", openstor.GetObjectOptions{})
 if err != nil {
 	fmt.Println(err)
 	return
@@ -651,15 +650,15 @@ Writes multiple objects from one input stream using the entries in a single _Put
 | `fanOutReq`  | _minio.PutObjectFanOutRequest_ | User input list of all the objects that will be created on the server |
 |              |                                |                                                                       |
 
-**minio.PutObjectFanOutRequest**
+**openstor.PutObjectFanOutRequest**
 
 | Field       | Type                            | Description                                |
 | :---------- | :------------------------------ | :----------------------------------------- |
-| `Entries`   | _[]minio.PutObjectFanOutEntry_ | List of object fan out entries             |
+| `Entries`   | _[]openstor.PutObjectFanOutEntry_ | List of object fan out entries             |
 | `Checksum` | _minio.Checksum_                 | Checksum for the input data                |
 | `SSE`       | _encrypt.ServerSide_            | Encryption settings for the entire fan-out |
 
-**minio.PutObjectFanOutEntry**
+**openstor.PutObjectFanOutEntry**
 
 | Field                | Type                  | Description                                                                                        |
 | :------------------- | :-------------------- | :------------------------------------------------------------------------------------------------- |
@@ -674,7 +673,7 @@ Writes multiple objects from one input stream using the entries in a single _Put
 | `Retention`          | _minio.RetentionMode_ | Retention mode to be set, e.g "COMPLIANCE"                                                         |
 | `RetainUntilDate`    | _*time.Time_           | Time until which the retention applied is valid                                                    |
 
-**minio.PutObjectFanOutResponse**
+**openstor.PutObjectFanOutResponse**
 
 | Field          | Type        | Description                                                     |
 | :------------- | :---------- | :-------------------------------------------------------------- |
@@ -701,7 +700,7 @@ Uploads objects that are less than 128MiB in a single PUT operation. For objects
 | `objectSize` | _int64_                  | Size of the object being uploaded. Pass -1 if stream size is unknown (Warning: passing -1 will allocate a large amount of memory)   |
 | `opts`       | _minio.PutObjectOptions_ | Allows user to set optional custom metadata, content headers, encryption keys and number of threads for multipart upload operation. |
 
-**minio.PutObjectOptions**
+**openstor.PutObjectOptions**
 
 | Field                          | Type                       | Description                                                                                                                                                                        |
 | :----------------------------- | :------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -715,7 +714,7 @@ Uploads objects that are less than 128MiB in a single PUT operation. For objects
 | `opts.CacheControl`            | _string_                   | Used to specify directives for caching mechanisms in both requests and responses e.g "max-age=600"                                                                                 |
 | `opts.Mode`                    | \*_minio.RetentionMode_    | Retention mode to be set, e.g "COMPLIANCE"                                                                                                                                         |
 | `opts.RetainUntilDate`         | \*_time.Time_              | Time until which the retention applied is valid                                                                                                                                    |
-| `opts.ServerSideEncryption`    | _encrypt.ServerSide_       | Interface provided by `encrypt` package to specify server-side-encryption. (For more information see https://godoc.org/github.com/soulteary/otterio-sdk/v7\)                              |
+| `opts.ServerSideEncryption`    | _encrypt.ServerSide_       | Interface provided by `encrypt` package to specify server-side-encryption. (For more information see https://godoc.org/github.com/openstor/openstor-sdk/v8\)                              |
 | `opts.StorageClass`            | _string_                   | Specify storage class for the object. Supported values for MinIO server are `REDUCED_REDUNDANCY` and `STANDARD`                                                                    |
 | `opts.WebsiteRedirectLocation` | _string_                   | Specify a redirect for the object, to another object in the same bucket or to a external URL.                                                                                      |
 | `opts.SendContentMd5`          | _bool_                     | Specify if you'd like to send `content-md5` header with PutObject operation. Note that setting this flag will cause higher memory usage because of in-memory `md5sum` calculation. |
@@ -723,7 +722,7 @@ Uploads objects that are less than 128MiB in a single PUT operation. For objects
 | `opts.Internal`                | _minio.AdvancedPutOptions_ | This option is intended for internal use by MinIO server and should not be set unless the application is aware of intended use.                                                    |
 |                                |                            |                                                                                                                                                                                    |
 
-**minio.UploadInfo**
+**openstor.UploadInfo**
 
 | Field            | Type     | Description                              |
 | :--------------- | :------- | :--------------------------------------- |
@@ -746,7 +745,7 @@ if err != nil {
 	return
 }
 
-uploadInfo, err := minioClient.PutObject(context.Background(), "mybucket", "myobject", file, fileStat.Size(), minio.PutObjectOptions{ContentType: "application/octet-stream"})
+uploadInfo, err := client.PutObject(context.Background(), "mybucket", "myobject", file, fileStat.Size(), openstor.PutObjectOptions{ContentType: "application/octet-stream"})
 if err != nil {
 	fmt.Println(err)
 	return
@@ -772,7 +771,7 @@ To copy multiple source objects into a single destination object see the `Compos
 | `dst` | _minio.CopyDestOptions_ | Argument describing the destination object          |
 | `src` | _minio.CopySrcOptions_  | Argument describing the source object               |
 
-**minio.UploadInfo**
+**openstor.UploadInfo**
 
 | Field            | Type     | Description                              |
 | :--------------- | :------- | :--------------------------------------- |
@@ -784,19 +783,19 @@ To copy multiple source objects into a single destination object see the `Compos
 ```go
 // Use-case 1: Simple copy object with no conditions.
 // Source object
-srcOpts := minio.CopySrcOptions{
+srcOpts := openstor.CopySrcOptions{
 	Bucket: "my-sourcebucketname",
 	Object: "my-sourceobjectname",
 }
 
 // Destination object
-dstOpts := minio.CopyDestOptions{
+dstOpts := openstor.CopyDestOptions{
 	Bucket: "my-bucketname",
 	Object: "my-objectname",
 }
 
 // Copy object call
-uploadInfo, err := minioClient.CopyObject(context.Background(), dstOpts, srcOpts)
+uploadInfo, err := client.CopyObject(context.Background(), dstOpts, srcOpts)
 if err != nil {
 	fmt.Println(err)
 	return
@@ -814,7 +813,7 @@ fmt.Println("Successfully copied object:", uploadInfo)
 // 4. copy only first 1MiB of object.
 
 // Source object
-srcOpts := minio.CopySrcOptions{
+srcOpts := openstor.CopySrcOptions{
 	Bucket:               "my-sourcebucketname",
 	Object:               "my-sourceobjectname",
 	MatchETag:            "31624deb84149d2f8ef9c385918b653a",
@@ -825,13 +824,13 @@ srcOpts := minio.CopySrcOptions{
 }
 
 // Destination object
-dstOpts := minio.CopyDestOptions{
+dstOpts := openstor.CopyDestOptions{
 	Bucket: "my-bucketname",
 	Object: "my-objectname",
 }
 
 // Copy object call
-_, err = minioClient.CopyObject(context.Background(), dstOpts, srcOpts)
+_, err = client.CopyObject(context.Background(), dstOpts, srcOpts)
 if err != nil {
 	fmt.Println(err)
 	return
@@ -843,7 +842,7 @@ fmt.Println("Successfully copied object:", uploadInfo)
 
 <a name="ComposeObject"></a>
 
-### ComposeObject(ctx context.Context, dst minio.CopyDestOptions, srcs ...minio.CopySrcOptions) (UploadInfo, error)
+### ComposeObject(ctx context.Context, dst openstor.CopyDestOptions, srcs ...openstor.CopySrcOptions) (UploadInfo, error)
 
 Create an object by concatenating a list of source objects using server-side copying.
 
@@ -853,9 +852,9 @@ Create an object by concatenating a list of source objects using server-side cop
 | :----- | :------------------------ | :-------------------------------------------------------------------------- |
 | `ctx`  | _context.Context_         | Custom context for timeout/cancellation of the call                         |
 | `dst`  | _minio.CopyDestOptions_   | Struct with info about the object to be created.                            |
-| `srcs` | _...minio.CopySrcOptions_ | Slice of struct with info about source objects to be concatenated in order. |
+| `srcs` | _...openstor.CopySrcOptions_ | Slice of struct with info about source objects to be concatenated in order. |
 
-**minio.UploadInfo**
+**openstor.UploadInfo**
 
 | Field            | Type     | Description                              |
 | :--------------- | :------- | :--------------------------------------- |
@@ -871,21 +870,21 @@ sseSrc := encrypt.DefaultPBKDF([]byte("password"), []byte("salt"))
 
 // Source objects to concatenate. We also specify decryption
 // key for each
-src1Opts := minio.CopySrcOptions{
+src1Opts := openstor.CopySrcOptions{
 	Bucket:     "bucket1",
 	Object:     "object1",
 	Encryption: sseSrc,
 	MatchETag:  "31624deb84149d2f8ef9c385918b653a",
 }
 
-src2Opts := minio.CopySrcOptions{
+src2Opts := openstor.CopySrcOptions{
 	Bucket:     "bucket2",
 	Object:     "object2",
 	Encryption: sseSrc,
 	MatchETag:  "f8ef9c385918b653a31624deb84149d2",
 }
 
-src3Opts := minio.CopySrcOptions{
+src3Opts := openstor.CopySrcOptions{
 	Bucket:     "bucket3",
 	Object:     "object3",
 	Encryption: sseSrc,
@@ -903,7 +902,7 @@ dstOpts := CopyDestOptions{
 }
 
 // Compose object call by concatenating multiple source files.
-uploadInfo, err := minioClient.ComposeObject(context.Background(), dst, srcs...)
+uploadInfo, err := client.ComposeObject(context.Background(), dst, srcs...)
 if err != nil {
 	fmt.Println(err)
 	return
@@ -930,7 +929,7 @@ FPutObject uploads objects that are less than 128MiB in a single PUT operation. 
 | `filePath`   | _string_                 | Path to file to be uploaded                                                                                                                                                                                                                                                                 |
 | `opts`       | _minio.PutObjectOptions_ | Pointer to struct that allows user to set optional custom metadata, content-type, content-encoding, content-disposition, content-language and cache-control headers, pass encryption module for encrypting objects, and optionally configure number of threads for multipart put operation. |
 
-**minio.UploadInfo**
+**openstor.UploadInfo**
 
 | Field            | Type     | Description                              |
 | :--------------- | :------- | :--------------------------------------- |
@@ -940,7 +939,7 @@ FPutObject uploads objects that are less than 128MiB in a single PUT operation. 
 **Example**
 
 ```go
-uploadInfo, err := minioClient.FPutObject(context.Background(), "my-bucketname", "my-objectname", "my-filename.csv", minio.PutObjectOptions{
+uploadInfo, err := client.FPutObject(context.Background(), "my-bucketname", "my-objectname", "my-filename.csv", openstor.PutObjectOptions{
 	ContentType: "application/csv",
 })
 if err != nil {
@@ -971,7 +970,7 @@ Fetch metadata of an object.
 | :-------- | :----------------- | :---------------------- |
 | `objInfo` | _minio.ObjectInfo_ | Object stat information |
 
-**minio.ObjectInfo**
+**openstor.ObjectInfo**
 
 | Field                  | Type        | Description                        |
 | :--------------------- | :---------- | :--------------------------------- |
@@ -983,7 +982,7 @@ Fetch metadata of an object.
 **Example**
 
 ```go
-objInfo, err := minioClient.StatObject(context.Background(), "mybucket", "myobject", minio.StatObjectOptions{})
+objInfo, err := client.StatObject(context.Background(), "mybucket", "myobject", openstor.StatObjectOptions{})
 if err != nil {
 	fmt.Println(err)
 	return
@@ -993,7 +992,7 @@ fmt.Println(objInfo)
 
 <a name="RemoveObject"></a>
 
-### RemoveObject(ctx context.Context, bucketName, objectName string, opts minio.RemoveObjectOptions) error
+### RemoveObject(ctx context.Context, bucketName, objectName string, opts openstor.RemoveObjectOptions) error
 
 Removes an object with some specified options
 
@@ -1006,7 +1005,7 @@ Removes an object with some specified options
 | `objectName` | _string_                    | Name of the object                                  |
 | `opts`       | _minio.RemoveObjectOptions_ | Allows user to set options                          |
 
-**minio.RemoveObjectOptions**
+**openstor.RemoveObjectOptions**
 
 | Field                   | Type                          | Description                                                                                                                     |
 | :---------------------- | :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------ |
@@ -1015,11 +1014,11 @@ Removes an object with some specified options
 | `opts.Internal`         | _minio.AdvancedRemoveOptions_ | This option is intended for internal use by MinIO server and should not be set unless the application is aware of intended use. |
 
 ```go
-opts := minio.RemoveObjectOptions{
+opts := openstor.RemoveObjectOptions{
 	GovernanceBypass: true,
 	VersionID:        "myversionid",
 }
-err = minioClient.RemoveObject(context.Background(), "mybucket", "myobject", opts)
+err = client.RemoveObject(context.Background(), "mybucket", "myobject", opts)
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1028,7 +1027,7 @@ if err != nil {
 
 <a name="PutObjectRetention"></a>
 
-### PutObjectRetention(ctx context.Context, bucketName, objectName string, opts minio.PutObjectRetentionOptions) error
+### PutObjectRetention(ctx context.Context, bucketName, objectName string, opts openstor.PutObjectRetentionOptions) error
 
 Applies object retention lock onto an object.
 
@@ -1053,10 +1052,10 @@ Parameters
 | :----------- | :--------------------------- | :-------------------------------------------------- |
 | `ctx`        | _context.Context_            | Custom context for timeout/cancellation of the call |
 | `bucketName` | _string_                     | Name of the bucket                                  |
-| `objectsCh`  | _chan minio.ObjectInfo_      | Channel of objects to be removed                    |
+| `objectsCh`  | _chan openstor.ObjectInfo_      | Channel of objects to be removed                    |
 | `opts`       | _minio.RemoveObjectsOptions_ | Allows user to set options                          |
 
-**minio.RemoveObjectsOptions**
+**openstor.RemoveObjectsOptions**
 
 | Field                   | Type   | Description                                                                      |
 | :---------------------- | :----- | :------------------------------------------------------------------------------- |
@@ -1066,16 +1065,16 @@ Parameters
 
 | Param     | Type                             | Description                                              |
 | :-------- | :------------------------------- | :------------------------------------------------------- |
-| `errorCh` | _<-chan minio.RemoveObjectError_ | Receive-only channel of errors observed during deletion. |
+| `errorCh` | _<-chan openstor.RemoveObjectError_ | Receive-only channel of errors observed during deletion. |
 
 ```go
-objectsCh := make(chan minio.ObjectInfo)
+objectsCh := make(chan openstor.ObjectInfo)
 
 // Send object names that are needed to be removed to objectsCh
 go func() {
 	defer close(objectsCh)
 	// List all objects from a bucket-name with a matching prefix.
-	for object := range minioClient.ListObjects(context.Background(), "my-bucketname", "my-prefixname", true, nil) {
+	for object := range client.ListObjects(context.Background(), "my-bucketname", "my-prefixname", true, nil) {
 		if object.Err != nil {
 			log.Fatalln(object.Err)
 		}
@@ -1083,11 +1082,11 @@ go func() {
 	}
 }()
 
-opts := minio.RemoveObjectsOptions{
+opts := openstor.RemoveObjectsOptions{
 	GovernanceBypass: true,
 }
 
-for rErr := range minioClient.RemoveObjects(context.Background(), "my-bucketname", objectsCh, opts) {
+for rErr := range client.RemoveObjects(context.Background(), "my-bucketname", objectsCh, opts) {
 	fmt.Println("Error detected during deletion: ", rErr)
 }
 ```
@@ -1104,16 +1103,16 @@ Removes a list of objects and returns both successful deletions and errors. This
 | :----------- | :--------------------------- | :-------------------------------------------------- |
 | `ctx`        | _context.Context_            | Custom context for timeout/cancellation of the call |
 | `bucketName` | _string_                     | Name of the bucket                                  |
-| `objectsCh`  | _chan minio.ObjectInfo_      | Channel of objects to be removed                    |
+| `objectsCh`  | _chan openstor.ObjectInfo_      | Channel of objects to be removed                    |
 | `opts`       | _minio.RemoveObjectsOptions_ | Allows user to set options                          |
 
 **Return Values**
 
 | Param      | Type                              | Description                                            |
 | :--------- | :-------------------------------- | :----------------------------------------------------- |
-| `resultCh` | _<-chan minio.RemoveObjectResult_ | Channel of results including both successes and errors |
+| `resultCh` | _<-chan openstor.RemoveObjectResult_ | Channel of results including both successes and errors |
 
-**minio.RemoveObjectResult**
+**openstor.RemoveObjectResult**
 
 | Field        | Type     | Description                               |
 | :----------- | :------- | :---------------------------------------- |
@@ -1124,11 +1123,11 @@ Removes a list of objects and returns both successful deletions and errors. This
 **Example**
 
 ```go
-objectsCh := make(chan minio.ObjectInfo)
+objectsCh := make(chan openstor.ObjectInfo)
 
 go func() {
 	defer close(objectsCh)
-	for object := range minioClient.ListObjects(context.Background(), "my-bucketname", minio.ListObjectsOptions{Prefix: "my-prefixname", Recursive: true}) {
+	for object := range client.ListObjects(context.Background(), "my-bucketname", openstor.ListObjectsOptions{Prefix: "my-prefixname", Recursive: true}) {
 		if object.Err != nil {
 			log.Fatalln(object.Err)
 		}
@@ -1136,13 +1135,13 @@ go func() {
 	}
 }()
 
-opts := minio.RemoveObjectsOptions{
+opts := openstor.RemoveObjectsOptions{
 	GovernanceBypass: true,
 }
 
 successCount := 0
 errorCount := 0
-for result := range minioClient.RemoveObjectsWithResult(context.Background(), "my-bucketname", objectsCh, opts) {
+for result := range client.RemoveObjectsWithResult(context.Background(), "my-bucketname", objectsCh, opts) {
 	if result.Err != nil {
 		fmt.Printf("Error deleting %s: %v\n", result.ObjectName, result.Err)
 		errorCount++
@@ -1166,29 +1165,29 @@ Iterator-based version of RemoveObjects for Go 1.23+. Removes objects using an i
 | :------------ | :--------------------------- | :-------------------------------------------------- |
 | `ctx`         | _context.Context_            | Custom context for timeout/cancellation of the call |
 | `bucketName`  | _string_                     | Name of the bucket                                  |
-| `objectsIter` | _iter.Seq[minio.ObjectInfo]_ | Iterator of objects to be removed                   |
+| `objectsIter` | _iter.Seq[openstor.ObjectInfo]_ | Iterator of objects to be removed                   |
 | `opts`        | _minio.RemoveObjectsOptions_ | Allows user to set options                          |
 
 **Return Values**
 
 | Param        | Type                                 | Description                          |
 | :----------- | :----------------------------------- | :----------------------------------- |
-| `resultIter` | _iter.Seq[minio.RemoveObjectResult]_ | Iterator yielding removal results    |
+| `resultIter` | _iter.Seq[openstor.RemoveObjectResult]_ | Iterator yielding removal results    |
 | `err`        | _error_                              | Error initializing removal operation |
 
 **Example**
 
 ```go
-opts := minio.ListObjectsOptions{
+opts := openstor.ListObjectsOptions{
 	Prefix:    "my-prefixname",
 	Recursive: true,
 }
 
-removeOpts := minio.RemoveObjectsOptions{
+removeOpts := openstor.RemoveObjectsOptions{
 	GovernanceBypass: true,
 }
 
-for err := range minioClient.RemoveObjectsWithIter(context.Background(), "my-bucketname", minioClient.ListObjectsIter(context.Background(), "my-bucketname", opts), removeOpts) {
+for err := range client.RemoveObjectsWithIter(context.Background(), "my-bucketname", client.ListObjectsIter(context.Background(), "my-bucketname", opts), removeOpts) {
 	fmt.Printf("Error detected during deletion: %v\n", err)
 }
 ```
@@ -1209,7 +1208,7 @@ Returns retention set on a given object.
 | `versionID`  | _string_          | Version ID of the object                            |
 
 ```go
-mode, retainUntilDate, err := minioClient.GetObjectRetention(context.Background(), "mybucket", "myobject", "")
+mode, retainUntilDate, err := client.GetObjectRetention(context.Background(), "mybucket", "myobject", "")
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1219,7 +1218,7 @@ fmt.Printf("Retention mode: %v, Retain until: %v\n", mode, retainUntilDate)
 
 <a name="PutObjectLegalHold"></a>
 
-### PutObjectLegalHold(ctx context.Context, bucketName, objectName string, opts minio.PutObjectLegalHoldOptions) error
+### PutObjectLegalHold(ctx context.Context, bucketName, objectName string, opts openstor.PutObjectLegalHoldOptions) error
 
 Applies legal-hold onto an object.
 
@@ -1240,11 +1239,11 @@ _minio.PutObjectLegalHoldOptions_
 | `opts.VersionID` | _string_                  | Version ID of the object to apply retention on |
 
 ```go
-s := minio.LegalHoldEnabled
-opts := minio.PutObjectLegalHoldOptions{
+s := openstor.LegalHoldEnabled
+opts := openstor.PutObjectLegalHoldOptions{
 	Status: &s,
 }
-err = minioClient.PutObjectLegalHold(context.Background(), "mybucket", "myobject", opts)
+err = client.PutObjectLegalHold(context.Background(), "mybucket", "myobject", opts)
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1267,8 +1266,8 @@ Returns legal-hold status on a given object.
 | `opts`       | _minio.GetObjectLegalHoldOptions_ | Allows user to set options like version id          |
 
 ```go
-opts := minio.GetObjectLegalHoldOptions{}
-status, err := minioClient.GetObjectLegalHold(context.Background(), "mybucket", "myobject", opts)
+opts := openstor.GetObjectLegalHoldOptions{}
+status, err := client.GetObjectLegalHold(context.Background(), "mybucket", "myobject", opts)
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1276,56 +1275,6 @@ if err != nil {
 fmt.Printf("Legal hold: %s\n", *status)
 ```
 
-<a name="SelectObjectContent"></a>
-
-### SelectObjectContent(ctx context.Context, bucketName, objectName string, opts SelectObjectOptions) (\*SelectResults, error)
-
-Parameters
-
-| Param        | Type                  | Description                                         |
-| :----------- | :-------------------- | :-------------------------------------------------- |
-| `ctx`        | _context.Context_     | Custom context for timeout/cancellation of the call |
-| `bucketName` | _string_              | Name of the bucket                                  |
-| `objectName` | _string_              | Name of the object                                  |
-| `opts`       | _SelectObjectOptions_ | Query options                                       |
-
-**Return Values**
-
-| Param           | Type            | Description                                                                                     |
-| :-------------- | :-------------- | :---------------------------------------------------------------------------------------------- |
-| `reader` | _*minio.SelectResults_ | Reader for query output; close it when finished |
-| `err` | _error_ | Operation error |
-
-```go
-opts := minio.SelectObjectOptions{
-	Expression:     "select count(*) from s3object",
-	ExpressionType: minio.QueryExpressionTypeSQL,
-	InputSerialization: minio.SelectObjectInputSerialization{
-		CompressionType: minio.SelectCompressionNONE,
-		CSV: &minio.CSVInputOptions{
-			FileHeaderInfo:  minio.CSVFileHeaderInfoNone,
-			RecordDelimiter: "\n",
-			FieldDelimiter:  ",",
-		},
-	},
-	OutputSerialization: minio.SelectObjectOutputSerialization{
-		CSV: &minio.CSVOutputOptions{
-			RecordDelimiter: "\n",
-			FieldDelimiter:  ",",
-		},
-	},
-}
-
-reader, err := minioClient.SelectObjectContent(context.Background(), "mycsvbucket", "mycsv.csv", opts)
-if err != nil {
-	log.Fatalln(err)
-}
-defer reader.Close()
-
-if _, err := io.Copy(os.Stdout, reader); err != nil {
-	log.Fatalln(err)
-}
-```
 
 <a name="PutObjectTagging"></a>
 
@@ -1346,7 +1295,7 @@ set new object Tags to the given object, replaces/overwrites any existing tags.
 **Example**
 
 ```go
-err = minioClient.PutObjectTagging(context.Background(), bucketName, objectName, objectTags, minio.PutObjectTaggingOptions{})
+err = client.PutObjectTagging(context.Background(), bucketName, objectName, objectTags, openstor.PutObjectTaggingOptions{})
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1371,7 +1320,7 @@ Fetch Object Tags from the given object
 **Example**
 
 ```go
-objectTags, err := minioClient.GetObjectTagging(context.Background(), bucketName, objectName, minio.GetObjectTaggingOptions{})
+objectTags, err := client.GetObjectTagging(context.Background(), bucketName, objectName, openstor.GetObjectTaggingOptions{})
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1397,7 +1346,7 @@ Remove Object Tags from the given object
 **Example**
 
 ```go
-err = minioClient.RemoveObjectTagging(context.Background(), bucketName, objectName, minio.RemoveObjectTaggingOptions{})
+err = client.RemoveObjectTagging(context.Background(), bucketName, objectName, openstor.RemoveObjectTaggingOptions{})
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1425,7 +1374,7 @@ Create or overwrite a named annotation on an object version. An annotation is a 
 
 ```go
 payload := strings.NewReader(`{"label":"cat","confidence":0.98}`)
-etag, err := minioClient.PutObjectAnnotation(context.Background(), bucketName, objectName, "model.labels.json", payload, minio.PutObjectAnnotationOptions{})
+etag, err := client.PutObjectAnnotation(context.Background(), bucketName, objectName, "model.labels.json", payload, openstor.PutObjectAnnotationOptions{})
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1452,7 +1401,7 @@ Return the payload of a single named annotation as a stream. The caller must Clo
 **Example**
 
 ```go
-body, err := minioClient.GetObjectAnnotation(context.Background(), bucketName, objectName, "model.labels.json", minio.GetObjectAnnotationOptions{})
+body, err := client.GetObjectAnnotation(context.Background(), bucketName, objectName, "model.labels.json", openstor.GetObjectAnnotationOptions{})
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1482,7 +1431,7 @@ Return all annotations attached to an object version. Each `ObjectAnnotation` ha
 **Example**
 
 ```go
-annotations, err := minioClient.ListObjectAnnotations(context.Background(), bucketName, objectName, minio.ListObjectAnnotationsOptions{})
+annotations, err := client.ListObjectAnnotations(context.Background(), bucketName, objectName, openstor.ListObjectAnnotationsOptions{})
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1511,7 +1460,7 @@ Permanently delete a single named annotation. Deletion is irreversible: annotati
 **Example**
 
 ```go
-err = minioClient.RemoveObjectAnnotation(context.Background(), bucketName, objectName, "model.labels.json", minio.RemoveObjectAnnotationOptions{})
+err = client.RemoveObjectAnnotation(context.Background(), bucketName, objectName, "model.labels.json", openstor.RemoveObjectAnnotationOptions{})
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1520,7 +1469,7 @@ if err != nil {
 
 <a name="RestoreObject"></a>
 
-### RestoreObject(ctx context.Context, bucketName, objectName, versionID string, opts minio.RestoreRequest) error
+### RestoreObject(ctx context.Context, bucketName, objectName, versionID string, opts openstor.RestoreRequest) error
 
 Restore or perform SQL operations on an archived object
 
@@ -1537,9 +1486,9 @@ Restore or perform SQL operations on an archived object
 **Example**
 
 ```go
-opts := minio.RestoreRequest{}
+opts := openstor.RestoreRequest{}
 opts.SetDays(1)
-opts.SetGlacierJobParameters(minio.GlacierJobParameters{Tier: minio.TierStandard})
+opts.SetGlacierJobParameters(openstor.GlacierJobParameters{Tier: openstor.TierStandard})
 
 err = s3Client.RestoreObject(context.Background(), "your-bucket", "your-object", "", opts)
 if err != nil {
@@ -1562,11 +1511,11 @@ Returns a stream of the object data. Most of the common errors occur when readin
 | `objectName` | _string_                        | Name of the object                                              |
 | `opts`       | _minio.ObjectAttributesOptions_ | Configuration for pagination and selection of object attributes |
 
-**minio.ObjectAttributesOptions**
+**openstor.ObjectAttributesOptions**
 
 | Field                       | Type                 | Description                                                                                                                                                 |
 | :-------------------------- | :------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `opts.ServerSideEncryption` | _encrypt.ServerSide_ | Interface provided by `encrypt` package to specify server-side-encryption. (For more information see https://godoc.org/github.com/soulteary/otterio-sdk/v7\)       |
+| `opts.ServerSideEncryption` | _encrypt.ServerSide_ | Interface provided by `encrypt` package to specify server-side-encryption. (For more information see https://godoc.org/github.com/openstor/openstor-sdk/v8\)       |
 | `opts.MaxParts`             | \_int                | This option defines how many parts should be returned by the API                                                                                            |
 | `opts.VersionID`            | \_string             | VersionID defines which version of the object will be used                                                                                                  |
 | `opts.PartNumberMarker`     | \_int                | This options defines which part number pagination will start after, the part which number is equal to PartNumberMarker will not be included in the response |
@@ -1584,7 +1533,7 @@ objectAttributes, err := c.GetObjectAttributes(
 	context.Background(),
 	"your-bucket",
 	"your-object",
-	minio.ObjectAttributesOptions{
+	openstor.ObjectAttributesOptions{
 		VersionID:      "object-version-id",
 		NextPartMarker: 0,
 		MaxParts:       100,
@@ -1615,7 +1564,7 @@ Removes a partially uploaded object.
 **Example**
 
 ```go
-err = minioClient.RemoveIncompleteUpload(context.Background(), "mybucket", "myobject")
+err = client.RemoveIncompleteUpload(context.Background(), "mybucket", "myobject")
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1648,7 +1597,7 @@ reqParams := make(url.Values)
 reqParams.Set("response-content-disposition", "attachment; filename=\"your-filename.txt\"")
 
 // Generates a presigned url which expires in a day.
-presignedURL, err := minioClient.PresignedGetObject(context.Background(), "mybucket", "myobject", time.Second*24*60*60, reqParams)
+presignedURL, err := client.PresignedGetObject(context.Background(), "mybucket", "myobject", time.Second*24*60*60, reqParams)
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1678,7 +1627,7 @@ NOTE: you can upload to S3 only with specified object name.
 ```go
 // Generates a url which expires in a day.
 expiry := time.Second * 24 * 60 * 60 // 1 day.
-presignedURL, err := minioClient.PresignedPutObject(context.Background(), "mybucket", "myobject", expiry)
+presignedURL, err := client.PresignedPutObject(context.Background(), "mybucket", "myobject", expiry)
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1710,7 +1659,7 @@ reqParams := make(url.Values)
 reqParams.Set("response-content-disposition", "attachment; filename=\"your-filename.txt\"")
 
 // Generates a presigned url which expires in a day.
-presignedURL, err := minioClient.PresignedHeadObject(context.Background(), "mybucket", "myobject", time.Second*24*60*60, reqParams)
+presignedURL, err := client.PresignedHeadObject(context.Background(), "mybucket", "myobject", time.Second*24*60*60, reqParams)
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1726,7 +1675,7 @@ Allows setting policy conditions to a presigned URL for POST operations. Policie
 
 ```go
 // Initialize policy condition config.
-policy := minio.NewPostPolicy()
+policy := openstor.NewPostPolicy()
 
 // Apply upload policy restrictions:
 policy.SetBucket("mybucket")
@@ -1743,7 +1692,7 @@ policy.SetContentLengthRange(1024, 1024*1024)
 policy.SetUserMetadata("custom", "user")
 
 // Get the POST form key/value object:
-url, formData, err := minioClient.PresignedPostPolicy(context.Background(), policy)
+url, formData, err := client.PresignedPostPolicy(context.Background(), policy)
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1785,7 +1734,7 @@ Set access permissions on bucket or an object prefix.
 ```go
 policy := `{"Version": "2012-10-17","Statement": [{"Action": ["s3:GetObject"],"Effect": "Allow","Principal": {"AWS": ["*"]},"Resource": ["arn:aws:s3:::my-bucketname/*"],"Sid": ""}]}`
 
-err = minioClient.SetBucketPolicy(context.Background(), "my-bucketname", policy)
+err = client.SetBucketPolicy(context.Background(), "my-bucketname", policy)
 if err != nil {
 	fmt.Println(err)
 	return
@@ -1815,7 +1764,7 @@ Get access permissions on a bucket or a prefix.
 **Example**
 
 ```go
-policy, err := minioClient.GetBucketPolicy(context.Background(), "my-bucketname")
+policy, err := client.GetBucketPolicy(context.Background(), "my-bucketname")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -1844,7 +1793,7 @@ Get notification configuration on a bucket.
 **Example**
 
 ```go
-bucketNotification, err := minioClient.GetBucketNotification(context.Background(), "mybucket")
+bucketNotification, err := client.GetBucketNotification(context.Background(), "mybucket")
 if err != nil {
 	fmt.Println("Failed to get bucket notification configurations for mybucket", err)
 	return
@@ -1883,14 +1832,14 @@ Set a new bucket notification on a bucket.
 queueArn := notification.NewArn("aws", "sqs", "us-east-1", "804605494417", "PhotoUpdate")
 
 queueConfig := notification.NewConfig(queueArn)
-queueConfig.AddEvents(minio.ObjectCreatedAll, minio.ObjectRemovedAll)
+queueConfig.AddEvents(openstor.ObjectCreatedAll, openstor.ObjectRemovedAll)
 queueConfig.AddFilterPrefix("photos/")
 queueConfig.AddFilterSuffix(".jpg")
 
 config := notification.Configuration{}
 config.AddQueue(queueConfig)
 
-err = minioClient.SetBucketNotification(context.Background(), "mybucket", config)
+err = client.SetBucketNotification(context.Background(), "mybucket", config)
 if err != nil {
 	fmt.Println("Unable to set the bucket notification: ", err)
 	return
@@ -1919,7 +1868,7 @@ Remove all configured bucket notifications on a bucket.
 **Example**
 
 ```go
-err = minioClient.RemoveAllBucketNotification(context.Background(), "mybucket")
+err = client.RemoveAllBucketNotification(context.Background(), "mybucket")
 if err != nil {
 	fmt.Println("Unable to remove bucket notifications.", err)
 	return
@@ -1952,7 +1901,7 @@ NOTE: Notification channel is closed at the first occurrence of an error.
 | :----------------- | :----------------------- | :------------------------------ |
 | `notificationInfo` | _chan notification.Info_ | Channel of bucket notifications |
 
-**minio.NotificationInfo**
+**openstor.NotificationInfo**
 
 |Field |Type |Description | |`notificationInfo.Records` | _[]notification.Event_ | Collection of notification events | |`notificationInfo.Err` | _error_ | Carries any error occurred during the operation (Standard Error) |
 
@@ -1960,7 +1909,7 @@ NOTE: Notification channel is closed at the first occurrence of an error.
 
 ```go
 // Listen for bucket notifications on "mybucket" filtered by prefix, suffix and events.
-for notificationInfo := range minioClient.ListenBucketNotification(context.Background(), "mybucket", "myprefix/", ".mysuffix", []string{
+for notificationInfo := range client.ListenBucketNotification(context.Background(), "mybucket", "myprefix/", ".mysuffix", []string{
 	"s3:ObjectCreated:*",
 	"s3:ObjectAccessed:*",
 	"s3:ObjectRemoved:*",
@@ -1998,7 +1947,7 @@ NOTE: Notification channel is closed at the first occurrence of an error.
 | :----------------- | :----------------------- | :--------------------------------- |
 | `notificationInfo` | _chan notification.Info_ | Read channel for all notifications |
 
-**minio.NotificationInfo**
+**openstor.NotificationInfo**
 
 |Field |Type |Description | |`notificationInfo.Records` | _[]notification.Event_ | Collection of notification events | |`notificationInfo.Err` | _error_ | Carries any error occurred during the operation (Standard Error) |
 
@@ -2006,7 +1955,7 @@ NOTE: Notification channel is closed at the first occurrence of an error.
 
 ```go
 // Listen for bucket notifications on "mybucket" filtered by prefix, suffix and events.
-for notificationInfo := range minioClient.ListenNotification(context.Background(), "myprefix/", ".mysuffix", []string{
+for notificationInfo := range client.ListenNotification(context.Background(), "myprefix/", ".mysuffix", []string{
 	"s3:BucketCreated:*",
 	"s3:BucketRemoved:*",
 	"s3:ObjectCreated:*",
@@ -2054,7 +2003,7 @@ config.Rules = []lifecycle.Rule{
 	},
 }
 
-err = minioClient.SetBucketLifecycle(context.Background(), "my-bucketname", config)
+err = client.SetBucketLifecycle(context.Background(), "my-bucketname", config)
 if err != nil {
 	fmt.Println(err)
 	return
@@ -2084,7 +2033,7 @@ Get lifecycle on a bucket or a prefix.
 **Example**
 
 ```go
-lifecycle, err := minioClient.GetBucketLifecycle(context.Background(), "my-bucketname")
+lifecycle, err := client.GetBucketLifecycle(context.Background(), "my-bucketname")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -2113,7 +2062,7 @@ Set default encryption configuration on a bucket.
 **Example**
 
 ```go
-s3Client, err := minio.New("s3.amazonaws.com", &minio.Options{
+s3Client, err := openstor.New("s3.amazonaws.com", &openstor.Options{
 	Creds:  credentials.NewStaticV4("YOUR-ACCESSKEYID", "YOUR-SECRETACCESSKEY", ""),
 	Secure: true,
 })
@@ -2151,7 +2100,7 @@ Get default encryption configuration set on a bucket.
 **Example**
 
 ```go
-s3Client, err := minio.New("s3.amazonaws.com", &minio.Options{
+s3Client, err := openstor.New("s3.amazonaws.com", &openstor.Options{
 	Creds:  credentials.NewStaticV4("YOUR-ACCESSKEYID", "YOUR-SECRETACCESSKEY", ""),
 	Secure: true,
 })
@@ -2225,7 +2174,7 @@ mode := Governance
 validity := uint(30)
 unit := Days
 
-err = minioClient.SetObjectLockConfig(context.Background(), "my-bucketname", &mode, &validity, &unit)
+err = client.SetObjectLockConfig(context.Background(), "my-bucketname", &mode, &validity, &unit)
 if err != nil {
 	fmt.Println(err)
 	return
@@ -2258,7 +2207,7 @@ Get object lock configuration of given bucket.
 **Example**
 
 ```go
-enabled, mode, validity, unit, err := minioClient.GetObjectLockConfig(context.Background(), "my-bucketname")
+enabled, mode, validity, unit, err := client.GetObjectLockConfig(context.Background(), "my-bucketname")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -2292,7 +2241,7 @@ Enable bucket versioning support.
 **Example**
 
 ```go
-err := minioClient.EnableVersioning(context.Background(), "my-bucketname")
+err := client.EnableVersioning(context.Background(), "my-bucketname")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -2322,7 +2271,7 @@ Suspend bucket versioning support.
 **Example**
 
 ```go
-err := minioClient.SuspendVersioning(context.Background(), "my-bucketname")
+err := client.SuspendVersioning(context.Background(), "my-bucketname")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -2353,7 +2302,7 @@ Get versioning configuration set on a bucket.
 **Example**
 
 ```go
-s3Client, err := minio.New("s3.amazonaws.com", &minio.Options{
+s3Client, err := openstor.New("s3.amazonaws.com", &openstor.Options{
 	Creds:  credentials.NewStaticV4("YOUR-ACCESSKEYID", "YOUR-SECRETACCESSKEY", ""),
 	Secure: true,
 })
@@ -2428,7 +2377,7 @@ if err := xml.Unmarshal([]byte(replicationStr), &replicationConfig); err != nil 
 	log.Fatalln(err)
 }
 replicationConfig.Role = "arn:minio:s3::598361bf-3cec-49a7-b529-ce870a34d759:*"
-err = minioClient.SetBucketReplication(context.Background(), "my-bucketname", replicationConfig)
+err = client.SetBucketReplication(context.Background(), "my-bucketname", replicationConfig)
 if err != nil {
 	fmt.Println(err)
 	return
@@ -2458,7 +2407,7 @@ Get current replication config on a bucket.
 **Example**
 
 ```go
-replication, err := minioClient.GetBucketReplication(context.Background(), "my-bucketname")
+replication, err := client.GetBucketReplication(context.Background(), "my-bucketname")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -2486,7 +2435,7 @@ Removes replication configuration on a bucket.
 **Example**
 
 ```go
-err = minioClient.RemoveBucketReplication(context.Background(), "my-bucketname")
+err = client.RemoveBucketReplication(context.Background(), "my-bucketname")
 if err != nil {
 	fmt.Println(err)
 	return
@@ -2512,7 +2461,7 @@ Cancels in progress replication resync (MinIO AiStor Only API)
 **Example**
 
 ```go
-id, err := minioClient.CancelBucketReplicationResync(context.Background(), "my-bucket-name", "my-target-arn")
+id, err := client.CancelBucketReplicationResync(context.Background(), "my-bucket-name", "my-target-arn")
 if err != nil {
 	fmt.Println(err)
 	return
@@ -2542,7 +2491,7 @@ Get latest replication metrics on a bucket. This is a MinIO specific extension.
 **Example**
 
 ```go
-replMetrics, err := minioClient.GetBucketReplicationMetrics(context.Background(), "my-bucketname")
+replMetrics, err := client.GetBucketReplicationMetrics(context.Background(), "my-bucketname")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -2571,7 +2520,7 @@ Get latest replication metrics using the V2 API on a bucket. This is a MinIO spe
 **Example**
 
 ```go
-replMetrics, err := minioClient.GetBucketReplicationMetricsV2(context.Background(), "my-bucketname")
+replMetrics, err := client.GetBucketReplicationMetricsV2(context.Background(), "my-bucketname")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -2600,7 +2549,7 @@ Validate whether replication is properly configured for a bucket. This is a MinI
 **Example**
 
 ```go
-err := minioClient.CheckBucketReplication(context.Background(), "my-bucketname")
+err := client.CheckBucketReplication(context.Background(), "my-bucketname")
 if err != nil {
 	log.Printf("Replication configuration is invalid: %v\n", err)
 } else {
@@ -2633,7 +2582,7 @@ Initiate replication of previously replicated objects. Requires ExistingObjectRe
 
 ```go
 // Reset replication for all objects
-resetID, err := minioClient.ResetBucketReplication(context.Background(), "my-bucketname", 0)
+resetID, err := client.ResetBucketReplication(context.Background(), "my-bucketname", 0)
 if err != nil {
 	log.Fatalln(err)
 }
@@ -2665,7 +2614,7 @@ Initiate replication of previously replicated objects to a specific target. Requ
 **Example**
 
 ```go
-resyncInfo, err := minioClient.ResetBucketReplicationOnTarget(context.Background(), "my-bucketname", 0, "arn:aws:s3:::target-bucket")
+resyncInfo, err := client.ResetBucketReplicationOnTarget(context.Background(), "my-bucketname", 0, "arn:aws:s3:::target-bucket")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -2697,7 +2646,7 @@ Retrieve the status of a replication resync operation. This is a MinIO specific 
 
 ```go
 // Get resync status for all targets
-resyncInfo, err := minioClient.GetBucketReplicationResyncStatus(context.Background(), "my-bucketname", "")
+resyncInfo, err := client.GetBucketReplicationResyncStatus(context.Background(), "my-bucketname", "")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -2723,7 +2672,7 @@ Add custom application details to User-Agent.
 
 ```go
 // Set Application name and version to be used in subsequent API requests.
-minioClient.SetAppInfo("myCloudApp", "1.0.0")
+client.SetAppInfo("myCloudApp", "1.0.0")
 ```
 
 <a name="TraceOn"></a>
@@ -2771,7 +2720,7 @@ Returns the URL of the S3-compatible endpoint that this client connects to. Retu
 **Example**
 
 ```go
-endpointURL := minioClient.EndpointURL()
+endpointURL := client.EndpointURL()
 fmt.Printf("Connected to: %s\n", endpointURL.String())
 ```
 
@@ -2791,7 +2740,7 @@ Returns the current credentials being used by the client. Useful for debugging o
 **Example**
 
 ```go
-creds, err := minioClient.GetCreds()
+creds, err := client.GetCreds()
 if err != nil {
 	log.Fatalln(err)
 }
@@ -2829,7 +2778,7 @@ corsConfig := &cors.Config{
 	}},
 }
 
-err := minioClient.SetBucketCors(context.Background(), "mybucket", corsConfig)
+err := client.SetBucketCors(context.Background(), "mybucket", corsConfig)
 if err != nil {
 	log.Fatalln(err)
 }
@@ -2860,7 +2809,7 @@ Get CORS configuration of a bucket.
 **Example**
 
 ```go
-corsConfig, err := minioClient.GetBucketCors(context.Background(), "mybucket")
+corsConfig, err := client.GetBucketCors(context.Background(), "mybucket")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -2890,7 +2839,7 @@ Get Quality of Service (QoS) configuration for a bucket. This is a MinIO-specifi
 **Example**
 
 ```go
-qosConfig, err := minioClient.GetBucketQOS(context.Background(), "mybucket")
+qosConfig, err := client.GetBucketQOS(context.Background(), "mybucket")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -2914,9 +2863,9 @@ Set Quality of Service (QoS) configuration for a bucket. This is a MinIO-specifi
 **Example**
 
 ```go
-qosConfig := &minio.QOSConfig{
+qosConfig := &openstor.QOSConfig{
 	Version: "v1",
-	Rules: []minio.QOSRule{{
+	Rules: []openstor.QOSRule{{
 		ID:           "rule1",
 		Priority:     1,
 		ObjectPrefix: "logs/",
@@ -2927,7 +2876,7 @@ qosConfig := &minio.QOSConfig{
 	}},
 }
 
-err := minioClient.SetBucketQOS(context.Background(), "mybucket", qosConfig)
+err := client.SetBucketQOS(context.Background(), "mybucket", qosConfig)
 if err != nil {
 	log.Fatalln(err)
 }
@@ -2958,7 +2907,7 @@ Get Quality of Service (QoS) metrics for a bucket. This is a MinIO-specific API.
 
 ```go
 // Get QoS metrics for all nodes
-metrics, err := minioClient.GetBucketQOSMetrics(context.Background(), "mybucket", "")
+metrics, err := client.GetBucketQOSMetrics(context.Background(), "mybucket", "")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -2991,7 +2940,7 @@ Generate a YAML template for an inventory configuration. This is a MinIO-specifi
 **Example**
 
 ```go
-yamlTemplate, err := minioClient.GenerateInventoryConfigYAML(context.Background(), "mybucket", "inventory1")
+yamlTemplate, err := client.GenerateInventoryConfigYAML(context.Background(), "mybucket", "inventory1")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -3026,7 +2975,7 @@ schedule:
   frequency: Daily
 ...`
 
-err := minioClient.PutBucketInventoryConfiguration(context.Background(), "mybucket", "inventory1", yamlDef)
+err := client.PutBucketInventoryConfiguration(context.Background(), "mybucket", "inventory1", yamlDef)
 if err != nil {
 	log.Fatalln(err)
 }
@@ -3056,7 +3005,7 @@ Retrieve the inventory configuration for a bucket. This is a MinIO-specific API.
 **Example**
 
 ```go
-config, err := minioClient.GetBucketInventoryConfiguration(context.Background(), "mybucket", "inventory1")
+config, err := client.GetBucketInventoryConfiguration(context.Background(), "mybucket", "inventory1")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -3080,7 +3029,7 @@ Delete an inventory configuration from a bucket. This is a MinIO-specific API.
 **Example**
 
 ```go
-err := minioClient.DeleteBucketInventoryConfiguration(context.Background(), "mybucket", "inventory1")
+err := client.DeleteBucketInventoryConfiguration(context.Background(), "mybucket", "inventory1")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -3110,7 +3059,7 @@ List up to 100 inventory configurations for a bucket with pagination support. Th
 **Example**
 
 ```go
-result, err := minioClient.ListBucketInventoryConfigurations(context.Background(), "mybucket", "")
+result, err := client.ListBucketInventoryConfigurations(context.Background(), "mybucket", "")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -3119,7 +3068,7 @@ for _, item := range result.Items {
 }
 if result.NextContinuationToken != "" {
 	// Fetch next page
-	nextResult, _ := minioClient.ListBucketInventoryConfigurations(context.Background(), "mybucket", result.NextContinuationToken)
+	nextResult, _ := client.ListBucketInventoryConfigurations(context.Background(), "mybucket", result.NextContinuationToken)
 }
 ```
 
@@ -3145,7 +3094,7 @@ Return an iterator that lists all inventory configurations for a bucket. This is
 **Example**
 
 ```go
-for config, err := range minioClient.ListBucketInventoryConfigurationsIterator(context.Background(), "mybucket") {
+for config, err := range client.ListBucketInventoryConfigurationsIterator(context.Background(), "mybucket") {
 	if err != nil {
 		log.Fatalln(err)
 		break
@@ -3211,7 +3160,7 @@ The `InventoryJobStatus` struct contains comprehensive job information:
 **Example**
 
 ```go
-status, err := minioClient.GetBucketInventoryJobStatus(context.Background(), "mybucket", "inventory1")
+status, err := client.GetBucketInventoryJobStatus(context.Background(), "mybucket", "inventory1")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -3249,7 +3198,7 @@ Bulk upload multiple objects using snowball archive method for efficient batch o
 | `ctx`        | _context.Context_             | Custom context for timeout/cancellation of the call |
 | `bucketName` | _string_                      | Name of the bucket                                  |
 | `opts`       | _minio.SnowballOptions_       | Snowball upload options                             |
-| `objs`       | _<-chan minio.SnowballObject_ | Channel of objects to upload                        |
+| `objs`       | _<-chan openstor.SnowballObject_ | Channel of objects to upload                        |
 
 <a name="PromptObject"></a>
 
@@ -3297,7 +3246,7 @@ Get the region/location constraint of a bucket.
 **Example**
 
 ```go
-location, err := minioClient.GetBucketLocation(context.Background(), "mybucket")
+location, err := client.GetBucketLocation(context.Background(), "mybucket")
 if err != nil {
 	log.Fatalln(err)
 }
@@ -3377,11 +3326,10 @@ Start background endpoint health monitoring. The interval must be at least one s
 | `cancel` | _context.CancelFunc_ | Function to cancel health check |
 | `err`    | _error_              | Standard Error                  |
 
-## OtterIO and OC credentials
+## OpenStor and OC credentials
 
-`credentials.NewEnvOtterIO()` reads `OTTERIO_ROOT_USER` / `OTTERIO_ROOT_PASSWORD`,
-falling back to the legacy `OTTERIO_ACCESS_KEY` / `OTTERIO_SECRET_KEY` pair.
-`credentials.NewFileOC(filename, alias)` reads an OC alias from an explicit file
-or the default `~/.oc/config.json` (`oc/config.json` on Windows).
-`OC_SHARED_CREDENTIALS_FILE` and `OC_ALIAS` provide optional overrides.
-The existing MinIO providers keep their original environment variables and `.mc` paths.
+`credentials.NewEnvOpenStor()` reads `OPENSTOR_ROOT_USER` / `OPENSTOR_ROOT_PASSWORD`,
+then `OPENSTOR_ACCESS_KEY` / `OPENSTOR_SECRET_KEY`. A partially populated pair returns an explicit error.
+`credentials.NewFileOpenStorClient(filename, alias)` reads an OpenStor CLI alias from an explicit file,
+or the default `~/.openstor-cli/config.json` (Windows: `%USERPROFILE%\openstor-cli\config.json`).
+`OPENSTOR_SHARED_CREDENTIALS_FILE` and `OPENSTOR_ALIAS` provide optional overrides.

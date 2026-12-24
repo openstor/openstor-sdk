@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"archive/tar"
@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/s2"
-	"github.com/soulteary/otterio-sdk/v7/pkg/encrypt"
+	"github.com/openstor/openstor-sdk/v8/pkg/encrypt"
 )
 
 func TestSnowballArchiveUpload(t *testing.T) {

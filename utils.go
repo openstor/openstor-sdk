@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"context"
@@ -41,9 +41,9 @@ import (
 	"sync"
 	"time"
 
-	md5simd "github.com/soulteary/otterio-kits/md5-simd"
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
-	"github.com/soulteary/otterio-sdk/v7/pkg/tags"
+	md5simd "github.com/openstor/openstor-kits/md5-simd"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/tags"
 )
 
 func trimEtag(etag string) string {

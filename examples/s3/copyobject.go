@@ -25,8 +25,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7"
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 func main() {
@@ -38,7 +38,7 @@ func main() {
 
 	// New returns an Amazon S3 compatible client object. API compatibility (v2 or v4) is automatically
 	// determined based on the Endpoint value.
-	s3Client, err := minio.New("s3.amazonaws.com", &minio.Options{
+	s3Client, err := openstor.New("s3.amazonaws.com", &openstor.Options{
 		Creds:  credentials.NewStaticV4("YOUR-ACCESSKEYID", "YOUR-SECRETACCESSKEY", ""),
 		Secure: true,
 	})
@@ -50,7 +50,7 @@ func main() {
 	// s3Client.TraceOn(os.Stderr)
 
 	// Source object
-	src := minio.CopySrcOptions{
+	src := openstor.CopySrcOptions{
 		Bucket: "my-sourcebucketname",
 		Object: "my-sourceobjectname",
 		// All following conditions are allowed and can be combined together.
@@ -65,7 +65,7 @@ func main() {
 	}
 
 	// Destination object
-	dst := minio.CopyDestOptions{
+	dst := openstor.CopyDestOptions{
 		Bucket: "my-bucketname",
 		Object: "my-objectname",
 	}

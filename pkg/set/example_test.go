@@ -20,7 +20,7 @@ package set_test
 import (
 	"fmt"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/set"
+	"github.com/openstor/openstor-sdk/v8/pkg/set"
 )
 
 // Example demonstrates basic usage of generic Set with integers

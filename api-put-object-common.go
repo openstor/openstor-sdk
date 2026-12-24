@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"context"
@@ -25,12 +25,12 @@ import (
 	"os"
 
 	"github.com/dustin/go-humanize"
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
 )
 
 const nullVersionID = "null"
 
-// Verify if reader is *minio.Object
+// Verify if reader is *openstor.Object
 func isObject(reader io.Reader) (ok bool) {
 	_, ok = reader.(*Object)
 	return ok

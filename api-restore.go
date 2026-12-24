@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"bytes"
@@ -24,16 +24,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
-	"github.com/soulteary/otterio-sdk/v7/pkg/tags"
-)
-
-// RestoreType represents the restore request type
-type RestoreType string
-
-const (
-	// RestoreSelect represents the restore SELECT operation
-	RestoreSelect = RestoreType("SELECT")
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
 )
 
 // TierType represents a retrieval tier
@@ -53,56 +44,13 @@ type GlacierJobParameters struct {
 	Tier TierType
 }
 
-// Encryption contains the type of server-side encryption used during object retrieval
-type Encryption struct {
-	EncryptionType string
-	KMSContext     string
-	KMSKeyID       string `xml:"KMSKeyId"`
-}
-
-// MetadataEntry represents a metadata information of the restored object.
-type MetadataEntry struct {
-	Name  string
-	Value string
-}
-
-// S3 holds properties of the copy of the archived object
-type S3 struct {
-	AccessControlList *AccessControlList `xml:"AccessControlList,omitempty"`
-	BucketName        string
-	Prefix            string
-	CannedACL         *string        `xml:"CannedACL,omitempty"`
-	Encryption        *Encryption    `xml:"Encryption,omitempty"`
-	StorageClass      *string        `xml:"StorageClass,omitempty"`
-	Tagging           *tags.Tags     `xml:"Tagging,omitempty"`
-	UserMetadata      *MetadataEntry `xml:"UserMetadata,omitempty"`
-}
-
-// SelectParameters holds the select request parameters
-type SelectParameters struct {
-	XMLName             xml.Name `xml:"SelectParameters"`
-	ExpressionType      QueryExpressionType
-	Expression          string
-	InputSerialization  SelectObjectInputSerialization
-	OutputSerialization SelectObjectOutputSerialization
-}
-
-// OutputLocation holds properties of the copy of the archived object
-type OutputLocation struct {
-	XMLName xml.Name `xml:"OutputLocation"`
-	S3      S3       `xml:"S3"`
-}
-
 // RestoreRequest holds properties of the restore object request
 type RestoreRequest struct {
 	XMLName              xml.Name              `xml:"http://s3.amazonaws.com/doc/2006-03-01/ RestoreRequest"`
-	Type                 *RestoreType          `xml:"Type,omitempty"`
 	Tier                 *TierType             `xml:"Tier,omitempty"`
 	Days                 *int                  `xml:"Days,omitempty"`
 	GlacierJobParameters *GlacierJobParameters `xml:"GlacierJobParameters,omitempty"`
 	Description          *string               `xml:"Description,omitempty"`
-	SelectParameters     *SelectParameters     `xml:"SelectParameters,omitempty"`
-	OutputLocation       *OutputLocation       `xml:"OutputLocation,omitempty"`
 }
 
 // SetDays sets the days parameter of the restore request
@@ -115,11 +63,6 @@ func (r *RestoreRequest) SetGlacierJobParameters(v GlacierJobParameters) {
 	r.GlacierJobParameters = &v
 }
 
-// SetType sets the type of the restore request
-func (r *RestoreRequest) SetType(v RestoreType) {
-	r.Type = &v
-}
-
 // SetTier sets the retrieval tier of the restore request
 func (r *RestoreRequest) SetTier(v TierType) {
 	r.Tier = &v
@@ -128,16 +71,6 @@ func (r *RestoreRequest) SetTier(v TierType) {
 // SetDescription sets the description of the restore request
 func (r *RestoreRequest) SetDescription(v string) {
 	r.Description = &v
-}
-
-// SetSelectParameters sets SelectParameters of the restore select request
-func (r *RestoreRequest) SetSelectParameters(v SelectParameters) {
-	r.SelectParameters = &v
-}
-
-// SetOutputLocation sets the properties of the copy of the archived object
-func (r *RestoreRequest) SetOutputLocation(v OutputLocation) {
-	r.OutputLocation = &v
 }
 
 // RestoreObject is a implementation of https://docs.aws.amazon.com/AmazonS3/latest/API/API_RestoreObject.html AWS S3 API

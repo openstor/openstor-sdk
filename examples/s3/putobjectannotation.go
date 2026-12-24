@@ -27,8 +27,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/soulteary/otterio-sdk/v7"
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 func main() {
@@ -54,7 +54,7 @@ func main() {
 	// Note: my-bucketname, my-objectname and my-annotationname are dummy
 	// values, please replace them with original values.
 
-	s3Client, err := minio.New(endpoint, &minio.Options{
+	s3Client, err := openstor.New(endpoint, &openstor.Options{
 		Creds:  credentials.NewStaticV4(accessKey, secretKey, os.Getenv("S3_SESSION_TOKEN")),
 		Secure: secure,
 	})
@@ -66,7 +66,7 @@ func main() {
 	// 1 MiB, supplied as an io.ReadSeeker so it can be streamed without buffering.
 	payload := strings.NewReader(`{"label":"cat","confidence":0.98}`)
 
-	etag, err := s3Client.PutObjectAnnotation(context.Background(), "my-bucketname", "my-objectname", "model.labels.json", payload, minio.PutObjectAnnotationOptions{
+	etag, err := s3Client.PutObjectAnnotation(context.Background(), "my-bucketname", "my-objectname", "model.labels.json", payload, openstor.PutObjectAnnotationOptions{
 		// VersionID: "target a specific object version",
 		// IfMatch:   "only write if the object's ETag matches",
 	})

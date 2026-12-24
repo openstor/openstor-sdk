@@ -60,11 +60,6 @@ func TestSTSProvidersCallerContextCanceled(t *testing.T) {
 				return &WebIdentityToken{Token: "token"}, nil
 			},
 		}).RetrieveWithCredContext},
-		{"ldap", (&LDAPIdentity{
-			STSEndpoint:  server.URL,
-			LDAPUsername: "user",
-			LDAPPassword: "pass",
-		}).RetrieveWithCredContext},
 		{"custom-token", (&CustomTokenIdentity{
 			STSEndpoint: server.URL,
 			Token:       "token",

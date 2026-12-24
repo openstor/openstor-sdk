@@ -1,6 +1,6 @@
 // Copyright 2026 soulteary. Licensed under the Apache License, Version 2.0.
 
-package minio
+package openstor
 
 import (
 	"bytes"
@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 // Exercise the public upload API against an HTTP endpoint: a condition on the
@@ -125,7 +125,7 @@ func TestPutObjectConditionalHeaders(t *testing.T) {
 
 					creds := credentials.NewStaticV4("test-access-key", "test-secret-key", "")
 					if route.v2 {
-						creds = credentials.NewStaticV2("test-access-key", "test-secret-key", "")
+						creds = credentials.NewStaticV4("test-access-key", "test-secret-key", "")
 					}
 					client, err := New(strings.TrimPrefix(server.URL, "http://"), &Options{
 						Creds:        creds,

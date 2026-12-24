@@ -48,8 +48,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/soulteary/otterio-sdk/v7"
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 func main() {
@@ -77,7 +77,7 @@ func main() {
 		creds = credentials.NewStaticV4(accessKey, secretKey, "")
 	}
 
-	client, err := minio.New(endpoint, &minio.Options{
+	client, err := openstor.New(endpoint, &openstor.Options{
 		Creds:  creds,
 		Secure: true,
 		Region: region,
@@ -92,7 +92,7 @@ func main() {
 	ctx := context.Background()
 
 	fmt.Println("PutObject...")
-	_, err = client.PutObject(ctx, bucket, objectKey, strings.NewReader(objectBody), int64(len(objectBody)), minio.PutObjectOptions{
+	_, err = client.PutObject(ctx, bucket, objectKey, strings.NewReader(objectBody), int64(len(objectBody)), openstor.PutObjectOptions{
 		ContentType: "text/plain",
 	})
 	if err != nil {
@@ -101,7 +101,7 @@ func main() {
 	fmt.Println("PutObject OK")
 
 	fmt.Println("GetObject...")
-	obj, err := client.GetObject(ctx, bucket, objectKey, minio.GetObjectOptions{})
+	obj, err := client.GetObject(ctx, bucket, objectKey, openstor.GetObjectOptions{})
 	if err != nil {
 		log.Fatalf("GetObject: %v", err)
 	}

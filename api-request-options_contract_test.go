@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"encoding/xml"
@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/encrypt"
+	"github.com/openstor/openstor-sdk/v8/pkg/encrypt"
 )
 
 func TestGetOptionsPropagateConditionsEncryptionAndQueryParameters(t *testing.T) {
@@ -87,15 +87,12 @@ func TestGetOptionsRejectEmptyConditionsAndInvalidRanges(t *testing.T) {
 	}
 }
 
-func TestRestoreObjectSendsVersionAndSelectOutput(t *testing.T) {
+func TestRestoreObjectSendsVersionAndDays(t *testing.T) {
 	request := RestoreRequest{}
 	request.SetDays(3)
 	request.SetGlacierJobParameters(GlacierJobParameters{Tier: TierStandard})
-	request.SetType(RestoreSelect)
 	request.SetTier(TierBulk)
 	request.SetDescription("archive recovery")
-	request.SetSelectParameters(SelectParameters{Expression: "SELECT * FROM S3Object", ExpressionType: QueryExpressionTypeSQL})
-	request.SetOutputLocation(OutputLocation{S3: S3{BucketName: "restored-data", Prefix: "results/"}})
 	client := newTestStatClient(t, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		if r.Method != http.MethodPost || !q.Has("restore") || q.Get("versionId") != "archived-version" {
@@ -111,8 +108,7 @@ func TestRestoreObjectSendsVersionAndSelectOutput(t *testing.T) {
 		}
 		for _, part := range []string{
 			"<Days>3</Days>", "<GlacierJobParameters><Tier>Standard</Tier></GlacierJobParameters>",
-			"<Type>SELECT</Type>", "<Tier>Bulk</Tier>", "<Description>archive recovery</Description>",
-			"<Expression>SELECT * FROM S3Object</Expression>", "<BucketName>restored-data</BucketName>",
+			"<Tier>Bulk</Tier>", "<Description>archive recovery</Description>",
 		} {
 			if !strings.Contains(string(body), part) {
 				t.Errorf("restore request missing %q", part)

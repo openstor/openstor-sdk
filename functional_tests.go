@@ -50,12 +50,12 @@ import (
 	"github.com/dustin/go-humanize"
 	"github.com/google/uuid"
 
-	"github.com/soulteary/otterio-sdk/v7"
-	"github.com/soulteary/otterio-sdk/v7/pkg/cors"
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
-	"github.com/soulteary/otterio-sdk/v7/pkg/encrypt"
-	"github.com/soulteary/otterio-sdk/v7/pkg/notification"
-	"github.com/soulteary/otterio-sdk/v7/pkg/tags"
+	"github.com/openstor/openstor-sdk/v8"
+	"github.com/openstor/openstor-sdk/v8/pkg/cors"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8/pkg/encrypt"
+	"github.com/openstor/openstor-sdk/v8/pkg/notification"
+	"github.com/openstor/openstor-sdk/v8/pkg/tags"
 )
 
 const letterBytes = "abcdefghijklmnopqrstuvwxyz01234569"
@@ -79,23 +79,23 @@ const (
 	ignore2026Checksums = runtime.GOOS != "linux"
 )
 
-func ignore2026ChecksumError(cs minio.ChecksumType, err error) bool {
+func ignore2026ChecksumError(cs openstor.ChecksumType, err error) bool {
 	if !ignore2026Checksums {
 		return false
 	}
 	switch cs.Base() {
-	case minio.ChecksumMD5, minio.ChecksumSHA512,
-		minio.ChecksumXXHash64, minio.ChecksumXXHash3, minio.ChecksumXXHash128:
+	case openstor.ChecksumMD5, openstor.ChecksumSHA512,
+		openstor.ChecksumXXHash64, openstor.ChecksumXXHash3, openstor.ChecksumXXHash128:
 	default:
 		return false
 	}
-	var er minio.ErrorResponse
+	var er openstor.ErrorResponse
 	return errors.As(err, &er) && er.Code == "InvalidArgument"
 }
 
 func createHTTPTransport() (transport *http.Transport) {
 	var err error
-	transport, err = minio.DefaultTransport(mustParseBool(os.Getenv(enableHTTPS)))
+	transport, err = openstor.DefaultTransport(mustParseBool(os.Getenv(enableHTTPS)))
 	if err != nil {
 		logError("http-transport", getFuncName(), nil, time.Now(), "", "could not create http transport", err)
 		return nil
@@ -220,18 +220,18 @@ func logNotAvailable(testName, function string, args map[string]interface{}, sta
 }
 
 // Delete objects in given bucket, recursively
-func cleanupBucket(bucketName string, c *minio.Client) error {
+func cleanupBucket(bucketName string, c *openstor.Client) error {
 	// Create a done channel to control 'ListObjectsV2' go routine.
 	doneCh := make(chan struct{})
 	// Exit cleanly upon return.
 	defer close(doneCh)
 	// Iterate over all objects in the bucket via listObjectsV2 and delete
-	for objCh := range c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{Recursive: true}) {
+	for objCh := range c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{Recursive: true}) {
 		if objCh.Err != nil {
 			return objCh.Err
 		}
 		if objCh.Key != "" {
-			err := c.RemoveObject(context.Background(), bucketName, objCh.Key, minio.RemoveObjectOptions{})
+			err := c.RemoveObject(context.Background(), bucketName, objCh.Key, openstor.RemoveObjectOptions{})
 			if err != nil {
 				return err
 			}
@@ -252,16 +252,16 @@ func cleanupBucket(bucketName string, c *minio.Client) error {
 	return c.RemoveBucket(context.Background(), bucketName)
 }
 
-func cleanupVersionedBucket(bucketName string, c *minio.Client) error {
+func cleanupVersionedBucket(bucketName string, c *openstor.Client) error {
 	doneCh := make(chan struct{})
 	defer close(doneCh)
-	for obj := range c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{WithVersions: true, Recursive: true}) {
+	for obj := range c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{WithVersions: true, Recursive: true}) {
 		if obj.Err != nil {
 			return obj.Err
 		}
 		if obj.Key != "" {
 			err := c.RemoveObject(context.Background(), bucketName, obj.Key,
-				minio.RemoveObjectOptions{VersionID: obj.VersionID, GovernanceBypass: true})
+				openstor.RemoveObjectOptions{VersionID: obj.VersionID, GovernanceBypass: true})
 			if err != nil {
 				return err
 			}
@@ -281,7 +281,7 @@ func cleanupVersionedBucket(bucketName string, c *minio.Client) error {
 	// objects are already deleted, clear the buckets now
 	err := c.RemoveBucket(context.Background(), bucketName)
 	if err != nil {
-		for obj := range c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{WithVersions: true, Recursive: true}) {
+		for obj := range c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{WithVersions: true, Recursive: true}) {
 			slog.Info("found object", "key", obj.Key, "version", obj.VersionID)
 		}
 	}
@@ -289,12 +289,12 @@ func cleanupVersionedBucket(bucketName string, c *minio.Client) error {
 }
 
 func isErrNotImplemented(err error) bool {
-	return minio.ToErrorResponse(err).Code == minio.NotImplemented
+	return openstor.ToErrorResponse(err).Code == openstor.NotImplemented
 }
 
 // isErrFreeTierLicense reports whether the server rejected the request because it requires a paid-tier license.
 func isErrFreeTierLicense(err error) bool {
-	return minio.ToErrorResponse(err).Code == minio.XMinioPaidTierLicenseRequired
+	return openstor.ToErrorResponse(err).Code == openstor.XMinioPaidTierLicenseRequired
 }
 
 func isRunOnFail() bool {
@@ -424,21 +424,21 @@ type ClientConfig struct {
 	TrailingHeaders bool // Send trailing headers in requests
 }
 
-func NewClient(config ClientConfig) (*minio.Client, error) {
+func NewClient(config ClientConfig) (*openstor.Client, error) {
 	// Instantiate new MinIO client
 	var creds *credentials.Credentials
 	if config.CredsV2 {
-		creds = credentials.NewStaticV2(os.Getenv(accessKey), os.Getenv(secretKey), "")
+		creds = credentials.NewStaticV4(os.Getenv(accessKey), os.Getenv(secretKey), "")
 	} else {
 		creds = credentials.NewStaticV4(os.Getenv(accessKey), os.Getenv(secretKey), "")
 	}
-	opts := &minio.Options{
+	opts := &openstor.Options{
 		Creds:           creds,
 		Transport:       createHTTPTransport(),
 		Secure:          mustParseBool(os.Getenv(enableHTTPS)),
 		TrailingHeaders: config.TrailingHeaders,
 	}
-	client, err := minio.New(os.Getenv(serverEndpoint), opts)
+	client, err := openstor.New(os.Getenv(serverEndpoint), opts)
 	if err != nil {
 		return nil, err
 	}
@@ -478,19 +478,19 @@ func testMakeBucketError() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket in 'eu-central-1'.
-	if err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: region}); err != nil {
+	if err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: region}); err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket Failed", err)
 		return
 	}
 	defer cleanupBucket(bucketName, c)
 
-	if err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: region}); err == nil {
+	if err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: region}); err == nil {
 		logError(testName, function, args, startTime, "", "Bucket already exists", err)
 		return
 	}
 	// Verify valid error response from server.
-	if minio.ToErrorResponse(err).Code != minio.BucketAlreadyExists &&
-		minio.ToErrorResponse(err).Code != minio.BucketAlreadyOwnedByYou {
+	if openstor.ToErrorResponse(err).Code != openstor.BucketAlreadyExists &&
+		openstor.ToErrorResponse(err).Code != openstor.BucketAlreadyOwnedByYou {
 		logError(testName, function, args, startTime, "", "Invalid error returned by server", err)
 		return
 	}
@@ -520,7 +520,7 @@ func testMetadataSizeLimit() {
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 	args["objectName"] = objectName
 
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -536,7 +536,7 @@ func testMetadataSizeLimit() {
 	metadata["X-Amz-Meta-Mint-Test"] = string(bytes.Repeat([]byte("m"), 1+UserMetadataLimit-len("X-Amz-Meta-Mint-Test")))
 	args["metadata"] = fmt.Sprint(metadata)
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(nil), 0, minio.PutObjectOptions{UserMetadata: metadata})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(nil), 0, openstor.PutObjectOptions{UserMetadata: metadata})
 	if err == nil {
 		logError(testName, function, args, startTime, "", "Created object with user-defined metadata exceeding metadata size limits", nil)
 		return
@@ -546,7 +546,7 @@ func testMetadataSizeLimit() {
 	metadata = make(map[string]string)
 	metadata["X-Amz-Mint-Test"] = string(bytes.Repeat([]byte("m"), 1+HeaderSizeLimit-len("X-Amz-Mint-Test")))
 	args["metadata"] = fmt.Sprint(metadata)
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(nil), 0, minio.PutObjectOptions{UserMetadata: metadata})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(nil), 0, openstor.PutObjectOptions{UserMetadata: metadata})
 	if err == nil {
 		logError(testName, function, args, startTime, "", "Created object with headers exceeding header size limits", nil)
 		return
@@ -579,7 +579,7 @@ func testMakeBucketRegions() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket in 'eu-central-1'.
-	if err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: region}); err != nil {
+	if err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: region}); err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
 	}
@@ -595,7 +595,7 @@ func testMakeBucketRegions() {
 	// virtual host style.
 	region = "us-west-2"
 	args["region"] = region
-	if err = c.MakeBucket(context.Background(), bucketName+".withperiod", minio.MakeBucketOptions{Region: region}); err != nil {
+	if err = c.MakeBucket(context.Background(), bucketName+".withperiod", openstor.MakeBucketOptions{Region: region}); err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
 	}
@@ -631,7 +631,7 @@ func testPutObjectReadAt() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -651,14 +651,14 @@ func testPutObjectReadAt() {
 	objectContentType := "binary/octet-stream"
 	args["objectContentType"] = objectContentType
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: objectContentType})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: objectContentType})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
 	// Read the data back
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Get Object failed", err)
 		return
@@ -715,7 +715,7 @@ func testListObjectVersions() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -734,7 +734,7 @@ func testListObjectVersions() {
 	bufSize := dataFileMap["datafile-10-kB"]
 	reader := getDataReader("datafile-10-kB")
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
@@ -743,14 +743,14 @@ func testListObjectVersions() {
 
 	bufSize = dataFileMap["datafile-1-b"]
 	reader = getDataReader("datafile-1-b")
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 	reader.Close()
 
-	err = c.RemoveObject(context.Background(), bucketName, objectName, minio.RemoveObjectOptions{})
+	err = c.RemoveObject(context.Background(), bucketName, objectName, openstor.RemoveObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Unexpected object deletion", err)
 		return
@@ -758,7 +758,7 @@ func testListObjectVersions() {
 
 	var deleteMarkers, versions int
 
-	objectsInfo := c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{WithVersions: true, Recursive: true})
+	objectsInfo := c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{WithVersions: true, Recursive: true})
 	for info := range objectsInfo {
 		if info.Err != nil {
 			logError(testName, function, args, startTime, "", "Unexpected error during listing objects", err)
@@ -820,7 +820,7 @@ func testStatObjectResponseHeaders() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -835,13 +835,13 @@ func testStatObjectResponseHeaders() {
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 	args["objectName"] = objectName
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
-	opts := minio.StatObjectOptions{}
+	opts := openstor.StatObjectOptions{}
 	err = opts.SetRange(0, 99)
 	if err != nil {
 		logError(testName, function, args, startTime, "", "SetRange failed", err)
@@ -870,7 +870,7 @@ func testStatObjectResponseHeaders() {
 		return
 	}
 
-	gopts := minio.GetObjectOptions{}
+	gopts := openstor.GetObjectOptions{}
 	err = gopts.SetRange(0, 99)
 	if err != nil {
 		logError(testName, function, args, startTime, "", "SetRange failed", err)
@@ -900,7 +900,7 @@ func testStatObjectResponseHeaders() {
 	}
 
 	sawObject := false
-	for listInfo := range c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{}) {
+	for listInfo := range c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{}) {
 		if listInfo.Err != nil {
 			logError(testName, function, args, startTime, "", "ListObjects failed", listInfo.Err)
 			return
@@ -939,7 +939,7 @@ func testStatObjectWithVersioning() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -958,7 +958,7 @@ func testStatObjectWithVersioning() {
 	bufSize := dataFileMap["datafile-10-kB"]
 	reader := getDataReader("datafile-10-kB")
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
@@ -967,16 +967,16 @@ func testStatObjectWithVersioning() {
 
 	bufSize = dataFileMap["datafile-1-b"]
 	reader = getDataReader("datafile-1-b")
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 	reader.Close()
 
-	objectsInfo := c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{WithVersions: true, Recursive: true})
+	objectsInfo := c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{WithVersions: true, Recursive: true})
 
-	var results []minio.ObjectInfo
+	var results []openstor.ObjectInfo
 	for info := range objectsInfo {
 		if info.Err != nil {
 			logError(testName, function, args, startTime, "", "Unexpected error during listing objects", err)
@@ -991,7 +991,7 @@ func testStatObjectWithVersioning() {
 	}
 
 	for i := 0; i < len(results); i++ {
-		opts := minio.StatObjectOptions{VersionID: results[i].VersionID}
+		opts := openstor.StatObjectOptions{VersionID: results[i].VersionID}
 		statInfo, err := c.StatObject(context.Background(), bucketName, objectName, opts)
 		if err != nil {
 			logError(testName, function, args, startTime, "", "error during HEAD object", err)
@@ -1042,7 +1042,7 @@ func testGetObjectWithVersioning() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -1070,7 +1070,7 @@ func testGetObjectWithVersioning() {
 			return
 		}
 		r.Close()
-		_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{})
+		_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "PutObject failed", err)
 			return
@@ -1078,9 +1078,9 @@ func testGetObjectWithVersioning() {
 		buffers = append(buffers, buf)
 	}
 
-	objectsInfo := c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{WithVersions: true, Recursive: true})
+	objectsInfo := c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{WithVersions: true, Recursive: true})
 
-	var results []minio.ObjectInfo
+	var results []openstor.ObjectInfo
 	for info := range objectsInfo {
 		if info.Err != nil {
 			logError(testName, function, args, startTime, "", "Unexpected error during listing objects", err)
@@ -1103,7 +1103,7 @@ func testGetObjectWithVersioning() {
 	})
 
 	for i := 0; i < len(results); i++ {
-		opts := minio.GetObjectOptions{VersionID: results[i].VersionID}
+		opts := openstor.GetObjectOptions{VersionID: results[i].VersionID}
 		reader, err := c.GetObject(context.Background(), bucketName, objectName, opts)
 		if err != nil {
 			logError(testName, function, args, startTime, "", "error during  GET object", err)
@@ -1167,7 +1167,7 @@ func testPutObjectWithVersioning() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -1201,7 +1201,7 @@ func testPutObjectWithVersioning() {
 
 		go func(i int) {
 			defer wg.Done()
-			_, errs[i] = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{PartSize: 5 << 20})
+			_, errs[i] = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{PartSize: 5 << 20})
 		}(i)
 	}
 	wg.Wait()
@@ -1212,8 +1212,8 @@ func testPutObjectWithVersioning() {
 		}
 	}
 
-	objectsInfo := c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{WithVersions: true, Recursive: true})
-	var results []minio.ObjectInfo
+	objectsInfo := c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{WithVersions: true, Recursive: true})
+	var results []openstor.ObjectInfo
 	for info := range objectsInfo {
 		if info.Err != nil {
 			logError(testName, function, args, startTime, "", "Unexpected error during listing objects", info.Err)
@@ -1236,7 +1236,7 @@ func testPutObjectWithVersioning() {
 	})
 
 	for i := 0; i < len(results); i++ {
-		opts := minio.GetObjectOptions{VersionID: results[i].VersionID}
+		opts := openstor.GetObjectOptions{VersionID: results[i].VersionID}
 		reader, err := c.GetObject(context.Background(), bucketName, objectName, opts)
 		if err != nil {
 			logError(testName, function, args, startTime, "", "error during  GET object", err)
@@ -1294,7 +1294,7 @@ func testListMultipartUpload() {
 		logError(testName, function, args, startTime, "", "MinIO client object creation failed", err)
 		return
 	}
-	core := minio.Core{Client: c}
+	core := openstor.Core{Client: c}
 
 	// Generate a new random bucket name.
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
@@ -1302,7 +1302,7 @@ func testListMultipartUpload() {
 
 	// Make a new bucket.
 	ctx := context.Background()
-	err = c.MakeBucket(ctx, bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(ctx, bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -1314,7 +1314,7 @@ func testListMultipartUpload() {
 	}()
 	objName := "prefix/objectName"
 
-	want := minio.ListMultipartUploadsResult{
+	want := openstor.ListMultipartUploadsResult{
 		Bucket:             bucketName,
 		KeyMarker:          "",
 		UploadIDMarker:     "",
@@ -1328,12 +1328,12 @@ func testListMultipartUpload() {
 		CommonPrefixes:     nil,
 	}
 	for i := 0; i < 5; i++ {
-		uid, err := core.NewMultipartUpload(ctx, bucketName, objName, minio.PutObjectOptions{})
+		uid, err := core.NewMultipartUpload(ctx, bucketName, objName, openstor.PutObjectOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "NewMultipartUpload failed", err)
 			return
 		}
-		want.Uploads = append(want.Uploads, minio.ObjectMultipartInfo{
+		want.Uploads = append(want.Uploads, openstor.ObjectMultipartInfo{
 			Initiated:    time.Time{},
 			StorageClass: "",
 			Key:          objName,
@@ -1343,7 +1343,7 @@ func testListMultipartUpload() {
 		})
 
 		for j := 0; j < 5; j++ {
-			cmpGot := func(call string, got minio.ListMultipartUploadsResult) bool {
+			cmpGot := func(call string, got openstor.ListMultipartUploadsResult) bool {
 				for i := range got.Uploads {
 					got.Uploads[i].Initiated = time.Time{}
 				}
@@ -1408,7 +1408,7 @@ func testCopyObjectWithVersioning() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -1432,15 +1432,15 @@ func testCopyObjectWithVersioning() {
 			return
 		}
 		r.Close()
-		_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{})
+		_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "PutObject failed", err)
 			return
 		}
 	}
 
-	objectsInfo := c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{WithVersions: true, Recursive: true})
-	var infos []minio.ObjectInfo
+	objectsInfo := c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{WithVersions: true, Recursive: true})
+	var infos []openstor.ObjectInfo
 	for info := range objectsInfo {
 		if info.Err != nil {
 			logError(testName, function, args, startTime, "", "Unexpected error during listing objects", err)
@@ -1453,7 +1453,7 @@ func testCopyObjectWithVersioning() {
 		return infos[i].Size < infos[j].Size
 	})
 
-	reader, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{VersionID: infos[0].VersionID})
+	reader, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{VersionID: infos[0].VersionID})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject of the oldest version content failed", err)
 		return
@@ -1466,14 +1466,14 @@ func testCopyObjectWithVersioning() {
 	}
 
 	// Copy Source
-	srcOpts := minio.CopySrcOptions{
+	srcOpts := openstor.CopySrcOptions{
 		Bucket:    bucketName,
 		Object:    objectName,
 		VersionID: infos[0].VersionID,
 	}
 	args["src"] = srcOpts
 
-	dstOpts := minio.CopyDestOptions{
+	dstOpts := openstor.CopyDestOptions{
 		Bucket: bucketName,
 		Object: objectName + "-copy",
 	}
@@ -1486,7 +1486,7 @@ func testCopyObjectWithVersioning() {
 	}
 
 	// Destination object
-	readerCopy, err := c.GetObject(context.Background(), bucketName, objectName+"-copy", minio.GetObjectOptions{})
+	readerCopy, err := c.GetObject(context.Background(), bucketName, objectName+"-copy", openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -1531,7 +1531,7 @@ func testConcurrentCopyObjectWithVersioning() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -1555,15 +1555,15 @@ func testConcurrentCopyObjectWithVersioning() {
 			return
 		}
 		r.Close()
-		_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{})
+		_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "PutObject failed", err)
 			return
 		}
 	}
 
-	objectsInfo := c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{WithVersions: true, Recursive: true})
-	var infos []minio.ObjectInfo
+	objectsInfo := c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{WithVersions: true, Recursive: true})
+	var infos []openstor.ObjectInfo
 	for info := range objectsInfo {
 		if info.Err != nil {
 			logError(testName, function, args, startTime, "", "Unexpected error during listing objects", err)
@@ -1576,7 +1576,7 @@ func testConcurrentCopyObjectWithVersioning() {
 		return infos[i].Size < infos[j].Size
 	})
 
-	reader, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{VersionID: infos[0].VersionID})
+	reader, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{VersionID: infos[0].VersionID})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject of the oldest version content failed", err)
 		return
@@ -1589,14 +1589,14 @@ func testConcurrentCopyObjectWithVersioning() {
 	}
 
 	// Copy Source
-	srcOpts := minio.CopySrcOptions{
+	srcOpts := openstor.CopySrcOptions{
 		Bucket:    bucketName,
 		Object:    objectName,
 		VersionID: infos[0].VersionID,
 	}
 	args["src"] = srcOpts
 
-	dstOpts := minio.CopyDestOptions{
+	dstOpts := openstor.CopyDestOptions{
 		Bucket: bucketName,
 		Object: objectName + "-copy",
 	}
@@ -1621,11 +1621,11 @@ func testConcurrentCopyObjectWithVersioning() {
 		}
 	}
 
-	objectsInfo = c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{WithVersions: true, Recursive: false, Prefix: dstOpts.Object})
-	infos = []minio.ObjectInfo{}
+	objectsInfo = c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{WithVersions: true, Recursive: false, Prefix: dstOpts.Object})
+	infos = []openstor.ObjectInfo{}
 	for info := range objectsInfo {
 		// Destination object
-		readerCopy, err := c.GetObject(context.Background(), bucketName, objectName+"-copy", minio.GetObjectOptions{VersionID: info.VersionID})
+		readerCopy, err := c.GetObject(context.Background(), bucketName, objectName+"-copy", openstor.GetObjectOptions{VersionID: info.VersionID})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "GetObject failed", err)
 			return
@@ -1677,7 +1677,7 @@ func testComposeObjectWithVersioning() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -1704,7 +1704,7 @@ func testComposeObjectWithVersioning() {
 			return
 		}
 		r.Close()
-		_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{})
+		_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "PutObject failed", err)
 			return
@@ -1712,9 +1712,9 @@ func testComposeObjectWithVersioning() {
 		testFilesBytes = append(testFilesBytes, buf)
 	}
 
-	objectsInfo := c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{WithVersions: true, Recursive: true})
+	objectsInfo := c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{WithVersions: true, Recursive: true})
 
-	var results []minio.ObjectInfo
+	var results []openstor.ObjectInfo
 	for info := range objectsInfo {
 		if info.Err != nil {
 			logError(testName, function, args, startTime, "", "Unexpected error during listing objects", err)
@@ -1729,19 +1729,19 @@ func testComposeObjectWithVersioning() {
 
 	// Source objects to concatenate. We also specify decryption
 	// key for each
-	src1 := minio.CopySrcOptions{
+	src1 := openstor.CopySrcOptions{
 		Bucket:    bucketName,
 		Object:    objectName,
 		VersionID: results[0].VersionID,
 	}
 
-	src2 := minio.CopySrcOptions{
+	src2 := openstor.CopySrcOptions{
 		Bucket:    bucketName,
 		Object:    objectName,
 		VersionID: results[1].VersionID,
 	}
 
-	dst := minio.CopyDestOptions{
+	dst := openstor.CopyDestOptions{
 		Bucket: bucketName,
 		Object: objectName + "-copy",
 	}
@@ -1753,7 +1753,7 @@ func testComposeObjectWithVersioning() {
 	}
 
 	// Destination object
-	readerCopy, err := c.GetObject(context.Background(), bucketName, objectName+"-copy", minio.GetObjectOptions{})
+	readerCopy, err := c.GetObject(context.Background(), bucketName, objectName+"-copy", openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject of the copy object failed", err)
 		return
@@ -1803,7 +1803,7 @@ func testRemoveObjectWithVersioning() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -1818,14 +1818,14 @@ func testRemoveObjectWithVersioning() {
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 	args["objectName"] = objectName
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, getDataReader("datafile-10-kB"), int64(dataFileMap["datafile-10-kB"]), minio.PutObjectOptions{})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, getDataReader("datafile-10-kB"), int64(dataFileMap["datafile-10-kB"]), openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
-	objectsInfo := c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{WithVersions: true, Recursive: true})
-	var version minio.ObjectInfo
+	objectsInfo := c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{WithVersions: true, Recursive: true})
+	var version openstor.ObjectInfo
 	for info := range objectsInfo {
 		if info.Err != nil {
 			logError(testName, function, args, startTime, "", "Unexpected error during listing objects", err)
@@ -1835,30 +1835,30 @@ func testRemoveObjectWithVersioning() {
 		break
 	}
 
-	err = c.RemoveObject(context.Background(), bucketName, objectName, minio.RemoveObjectOptions{VersionID: version.VersionID})
+	err = c.RemoveObject(context.Background(), bucketName, objectName, openstor.RemoveObjectOptions{VersionID: version.VersionID})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "DeleteObject failed", err)
 		return
 	}
 
-	objectsInfo = c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{WithVersions: true, Recursive: true})
+	objectsInfo = c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{WithVersions: true, Recursive: true})
 	for range objectsInfo {
 		logError(testName, function, args, startTime, "", "Unexpected versioning info, should not have any one ", err)
 		return
 	}
 	// test delete marker version id is non-null
-	_, err = c.PutObject(context.Background(), bucketName, objectName, getDataReader("datafile-10-kB"), int64(dataFileMap["datafile-10-kB"]), minio.PutObjectOptions{})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, getDataReader("datafile-10-kB"), int64(dataFileMap["datafile-10-kB"]), openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 	// create delete marker
-	err = c.RemoveObject(context.Background(), bucketName, objectName, minio.RemoveObjectOptions{})
+	err = c.RemoveObject(context.Background(), bucketName, objectName, openstor.RemoveObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "DeleteObject failed", err)
 		return
 	}
-	objectsInfo = c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{WithVersions: true, Recursive: true})
+	objectsInfo = c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{WithVersions: true, Recursive: true})
 	idx := 0
 	for info := range objectsInfo {
 		if info.Err != nil {
@@ -1901,7 +1901,7 @@ func testRemoveObjectsWithVersioning() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -1916,16 +1916,16 @@ func testRemoveObjectsWithVersioning() {
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 	args["objectName"] = objectName
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, getDataReader("datafile-10-kB"), int64(dataFileMap["datafile-10-kB"]), minio.PutObjectOptions{})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, getDataReader("datafile-10-kB"), int64(dataFileMap["datafile-10-kB"]), openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
-	objectsVersions := make(chan minio.ObjectInfo)
+	objectsVersions := make(chan openstor.ObjectInfo)
 	go func() {
 		objectsVersionsInfo := c.ListObjects(context.Background(), bucketName,
-			minio.ListObjectsOptions{WithVersions: true, Recursive: true})
+			openstor.ListObjectsOptions{WithVersions: true, Recursive: true})
 		for info := range objectsVersionsInfo {
 			if info.Err != nil {
 				logError(testName, function, args, startTime, "", "Unexpected error during listing objects", err)
@@ -1936,7 +1936,7 @@ func testRemoveObjectsWithVersioning() {
 		close(objectsVersions)
 	}()
 
-	removeErrors := c.RemoveObjects(context.Background(), bucketName, objectsVersions, minio.RemoveObjectsOptions{})
+	removeErrors := c.RemoveObjects(context.Background(), bucketName, objectsVersions, openstor.RemoveObjectsOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "DeleteObjects call failed", err)
 		return
@@ -1949,7 +1949,7 @@ func testRemoveObjectsWithVersioning() {
 		}
 	}
 
-	objectsVersionsInfo := c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{WithVersions: true, Recursive: true})
+	objectsVersionsInfo := c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{WithVersions: true, Recursive: true})
 	for range objectsVersionsInfo {
 		logError(testName, function, args, startTime, "", "Unexpected versioning info, should not have any one ", err)
 		return
@@ -1985,14 +1985,14 @@ func testObjectAnnotations() {
 	args["bucketName"] = bucketName
 	args["objectName"] = objectName
 
-	if err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"}); err != nil {
+	if err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"}); err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
 	}
 	defer cleanupBucket(bucketName, c)
 
 	const parentContent = "annotation-parent-content"
-	ui, err := c.PutObject(context.Background(), bucketName, objectName, strings.NewReader(parentContent), int64(len(parentContent)), minio.PutObjectOptions{})
+	ui, err := c.PutObject(context.Background(), bucketName, objectName, strings.NewReader(parentContent), int64(len(parentContent)), openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject (parent) failed", err)
 		return
@@ -2002,7 +2002,7 @@ func testObjectAnnotations() {
 	annPayload := []byte(`{"label":"cat","score":0.98}`)
 	args["annotationName"] = annName
 
-	_, err = c.PutObjectAnnotation(context.Background(), bucketName, objectName, annName, bytes.NewReader(annPayload), minio.PutObjectAnnotationOptions{})
+	_, err = c.PutObjectAnnotation(context.Background(), bucketName, objectName, annName, bytes.NewReader(annPayload), openstor.PutObjectAnnotationOptions{})
 	if err != nil {
 		if isErrNotImplemented(err) {
 			logIgnored(testName, function, args, startTime, "PutObjectAnnotation")
@@ -2014,7 +2014,7 @@ func testObjectAnnotations() {
 
 	// On a server without annotation support the request falls through to a
 	// regular PutObject, changing the parent ETag. Treat that as unsupported.
-	st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{})
+	st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject failed", err)
 		return
@@ -2024,7 +2024,7 @@ func testObjectAnnotations() {
 		return
 	}
 
-	annReader, err := c.GetObjectAnnotation(context.Background(), bucketName, objectName, annName, minio.GetObjectAnnotationOptions{})
+	annReader, err := c.GetObjectAnnotation(context.Background(), bucketName, objectName, annName, openstor.GetObjectAnnotationOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObjectAnnotation failed", err)
 		return
@@ -2040,7 +2040,7 @@ func testObjectAnnotations() {
 		return
 	}
 
-	anns, err := c.ListObjectAnnotations(context.Background(), bucketName, objectName, minio.ListObjectAnnotationsOptions{})
+	anns, err := c.ListObjectAnnotations(context.Background(), bucketName, objectName, openstor.ListObjectAnnotationsOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "ListObjectAnnotations failed", err)
 		return
@@ -2050,12 +2050,12 @@ func testObjectAnnotations() {
 		return
 	}
 
-	if err = c.RemoveObjectAnnotation(context.Background(), bucketName, objectName, annName, minio.RemoveObjectAnnotationOptions{}); err != nil {
+	if err = c.RemoveObjectAnnotation(context.Background(), bucketName, objectName, annName, openstor.RemoveObjectAnnotationOptions{}); err != nil {
 		logError(testName, function, args, startTime, "", "RemoveObjectAnnotation failed", err)
 		return
 	}
 
-	anns, err = c.ListObjectAnnotations(context.Background(), bucketName, objectName, minio.ListObjectAnnotationsOptions{})
+	anns, err = c.ListObjectAnnotations(context.Background(), bucketName, objectName, openstor.ListObjectAnnotationsOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "ListObjectAnnotations (after remove) failed", err)
 		return
@@ -2086,7 +2086,7 @@ func testObjectTaggingWithVersioning() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -2102,16 +2102,16 @@ func testObjectTaggingWithVersioning() {
 	args["objectName"] = objectName
 
 	for _, file := range []string{"datafile-1-b", "datafile-10-kB"} {
-		_, err = c.PutObject(context.Background(), bucketName, objectName, getDataReader(file), int64(dataFileMap[file]), minio.PutObjectOptions{})
+		_, err = c.PutObject(context.Background(), bucketName, objectName, getDataReader(file), int64(dataFileMap[file]), openstor.PutObjectOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "PutObject failed", err)
 			return
 		}
 	}
 
-	versionsInfo := c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{WithVersions: true, Recursive: true})
+	versionsInfo := c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{WithVersions: true, Recursive: true})
 
-	var versions []minio.ObjectInfo
+	var versions []openstor.ObjectInfo
 	for info := range versionsInfo {
 		if info.Err != nil {
 			logError(testName, function, args, startTime, "", "Unexpected error during listing objects", err)
@@ -2131,7 +2131,7 @@ func testObjectTaggingWithVersioning() {
 		return
 	}
 
-	err = c.PutObjectTagging(context.Background(), bucketName, objectName, t1, minio.PutObjectTaggingOptions{VersionID: versions[0].VersionID})
+	err = c.PutObjectTagging(context.Background(), bucketName, objectName, t1, openstor.PutObjectTaggingOptions{VersionID: versions[0].VersionID})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObjectTagging (1) failed", err)
 		return
@@ -2144,7 +2144,7 @@ func testObjectTaggingWithVersioning() {
 		return
 	}
 
-	err = c.PutObjectTagging(context.Background(), bucketName, objectName, t2, minio.PutObjectTaggingOptions{VersionID: versions[1].VersionID})
+	err = c.PutObjectTagging(context.Background(), bucketName, objectName, t2, openstor.PutObjectTaggingOptions{VersionID: versions[1].VersionID})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObjectTagging (2) failed", err)
 		return
@@ -2162,7 +2162,7 @@ func testObjectTaggingWithVersioning() {
 		return true
 	}
 
-	gotTagsV1, err := c.GetObjectTagging(context.Background(), bucketName, objectName, minio.GetObjectTaggingOptions{VersionID: versions[0].VersionID})
+	gotTagsV1, err := c.GetObjectTagging(context.Background(), bucketName, objectName, openstor.GetObjectTaggingOptions{VersionID: versions[0].VersionID})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObjectTagging failed", err)
 		return
@@ -2173,7 +2173,7 @@ func testObjectTaggingWithVersioning() {
 		return
 	}
 
-	gotTagsV2, err := c.GetObjectTagging(context.Background(), bucketName, objectName, minio.GetObjectTaggingOptions{})
+	gotTagsV2, err := c.GetObjectTagging(context.Background(), bucketName, objectName, openstor.GetObjectTaggingOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObjectTaggingContext failed", err)
 		return
@@ -2184,14 +2184,14 @@ func testObjectTaggingWithVersioning() {
 		return
 	}
 
-	err = c.RemoveObjectTagging(context.Background(), bucketName, objectName, minio.RemoveObjectTaggingOptions{VersionID: versions[0].VersionID})
+	err = c.RemoveObjectTagging(context.Background(), bucketName, objectName, openstor.RemoveObjectTaggingOptions{VersionID: versions[0].VersionID})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObjectTagging (2) failed", err)
 		return
 	}
 
 	emptyTags, err := c.GetObjectTagging(context.Background(), bucketName, objectName,
-		minio.GetObjectTaggingOptions{VersionID: versions[0].VersionID})
+		openstor.GetObjectTaggingOptions{VersionID: versions[0].VersionID})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObjectTagging failed", err)
 		return
@@ -2219,7 +2219,7 @@ func testPutObjectWithAutoChecksums() {
 	args := map[string]interface{}{
 		"bucketName": "",
 		"objectName": "",
-		"opts":       "minio.PutObjectOptions{UserMetadata: metadata, Progress: progress}",
+		"opts":       "openstor.PutObjectOptions{UserMetadata: metadata, Progress: progress}",
 	}
 
 	if !isFullMode() {
@@ -2238,7 +2238,7 @@ func testPutObjectWithAutoChecksums() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -2266,16 +2266,16 @@ func testPutObjectWithAutoChecksums() {
 		logError(testName, function, args, startTime, "", "Read failed", err)
 		return
 	}
-	h := minio.ChecksumCRC64NVME.Hasher()
+	h := openstor.ChecksumCRC64NVME.Hasher()
 	h.Reset()
 	h.Write(b)
 	// Upload the data without explicit checksum.
-	resp, err := c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(b), int64(bufSize), minio.PutObjectOptions{
+	resp, err := c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(b), int64(bufSize), openstor.PutObjectOptions{
 		DisableMultipart:     true,
 		DisableContentSha256: false,
 		UserMetadata:         meta,
-		AutoChecksum:         minio.ChecksumNone,
-		Checksum:             minio.ChecksumNone,
+		AutoChecksum:         openstor.ChecksumNone,
+		Checksum:             openstor.ChecksumNone,
 	})
 	_ = resp
 	if err != nil {
@@ -2284,17 +2284,17 @@ func testPutObjectWithAutoChecksums() {
 	}
 
 	// Read the metadata back
-	gopts := minio.GetObjectOptions{Checksum: true}
+	gopts := openstor.GetObjectOptions{Checksum: true}
 	st, err := c.StatObject(context.Background(), bucketName, objectName, gopts)
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
 	}
 	if st.ChecksumCRC64NVME != "" {
-		meta[minio.ChecksumCRC64NVME.Key()] = base64.StdEncoding.EncodeToString(h.Sum(nil))
+		meta[openstor.ChecksumCRC64NVME.Key()] = base64.StdEncoding.EncodeToString(h.Sum(nil))
 		cmpChecksum(st.ChecksumCRC64NVME, meta["x-amz-checksum-crc64nvme"])
-		if st.ChecksumMode != minio.ChecksumFullObjectMode.String() {
-			logError(testName, function, args, startTime, "", "Checksum mode is not full object", fmt.Errorf("got %s, want %s", st.ChecksumMode, minio.ChecksumFullObjectMode.String()))
+		if st.ChecksumMode != openstor.ChecksumFullObjectMode.String() {
+			logError(testName, function, args, startTime, "", "Checksum mode is not full object", fmt.Errorf("got %s, want %s", st.ChecksumMode, openstor.ChecksumFullObjectMode.String()))
 		}
 	}
 	if st.Size != int64(bufSize) {
@@ -2314,7 +2314,7 @@ func testPutObjectWithChecksums() {
 	args := map[string]interface{}{
 		"bucketName": "",
 		"objectName": "",
-		"opts":       "minio.PutObjectOptions{UserMetadata: metadata, Progress: progress}",
+		"opts":       "openstor.PutObjectOptions{UserMetadata: metadata, Progress: progress}",
 	}
 
 	if !isFullMode() {
@@ -2333,7 +2333,7 @@ func testPutObjectWithChecksums() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -2341,18 +2341,18 @@ func testPutObjectWithChecksums() {
 
 	defer cleanupBucket(bucketName, c)
 	tests := []struct {
-		cs minio.ChecksumType
+		cs openstor.ChecksumType
 	}{
-		{cs: minio.ChecksumMD5},
-		{cs: minio.ChecksumSHA512},
-		{cs: minio.ChecksumXXHash64},
-		{cs: minio.ChecksumXXHash3},
-		{cs: minio.ChecksumXXHash128},
-		{cs: minio.ChecksumCRC32C},
-		{cs: minio.ChecksumCRC32},
-		{cs: minio.ChecksumSHA1},
-		{cs: minio.ChecksumSHA256},
-		{cs: minio.ChecksumCRC64NVME},
+		{cs: openstor.ChecksumMD5},
+		{cs: openstor.ChecksumSHA512},
+		{cs: openstor.ChecksumXXHash64},
+		{cs: openstor.ChecksumXXHash3},
+		{cs: openstor.ChecksumXXHash128},
+		{cs: openstor.ChecksumCRC32C},
+		{cs: openstor.ChecksumCRC32},
+		{cs: openstor.ChecksumSHA1},
+		{cs: openstor.ChecksumSHA256},
+		{cs: openstor.ChecksumCRC64NVME},
 	}
 
 	for _, test := range tests {
@@ -2392,7 +2392,7 @@ func testPutObjectWithChecksums() {
 		args["range"] = "false"
 		args["checksum"] = test.cs.String()
 
-		resp, err := c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(b), int64(bufSize), minio.PutObjectOptions{
+		resp, err := c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(b), int64(bufSize), openstor.PutObjectOptions{
 			DisableMultipart: true,
 			UserMetadata:     meta,
 		})
@@ -2406,7 +2406,7 @@ func testPutObjectWithChecksums() {
 		meta[test.cs.Key()] = base64.StdEncoding.EncodeToString(h.Sum(nil))
 		reader.Close()
 
-		resp, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(b), int64(bufSize), minio.PutObjectOptions{
+		resp, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(b), int64(bufSize), openstor.PutObjectOptions{
 			DisableMultipart:     true,
 			DisableContentSha256: true,
 			UserMetadata:         meta,
@@ -2429,12 +2429,12 @@ func testPutObjectWithChecksums() {
 		cmpChecksum(resp.ChecksumXXHash64, meta["x-amz-checksum-xxhash64"])
 		cmpChecksum(resp.ChecksumXXHash3, meta["x-amz-checksum-xxhash3"])
 		cmpChecksum(resp.ChecksumXXHash128, meta["x-amz-checksum-xxhash128"])
-		if resp.ChecksumMode != minio.ChecksumFullObjectMode.String() {
-			logError(testName, function, args, startTime, "", "Checksum mode is not full object", fmt.Errorf("got %s, want %s", resp.ChecksumMode, minio.ChecksumFullObjectMode.String()))
+		if resp.ChecksumMode != openstor.ChecksumFullObjectMode.String() {
+			logError(testName, function, args, startTime, "", "Checksum mode is not full object", fmt.Errorf("got %s, want %s", resp.ChecksumMode, openstor.ChecksumFullObjectMode.String()))
 		}
 
 		// Read the data back
-		gopts := minio.GetObjectOptions{Checksum: true}
+		gopts := openstor.GetObjectOptions{Checksum: true}
 
 		r, err := c.GetObject(context.Background(), bucketName, objectName, gopts)
 		if err != nil {
@@ -2457,8 +2457,8 @@ func testPutObjectWithChecksums() {
 		cmpChecksum(st.ChecksumXXHash64, meta["x-amz-checksum-xxhash64"])
 		cmpChecksum(st.ChecksumXXHash3, meta["x-amz-checksum-xxhash3"])
 		cmpChecksum(st.ChecksumXXHash128, meta["x-amz-checksum-xxhash128"])
-		if st.ChecksumMode != minio.ChecksumFullObjectMode.String() {
-			logError(testName, function, args, startTime, "", "Checksum mode is not full object", fmt.Errorf("got %s, want %s", st.ChecksumMode, minio.ChecksumFullObjectMode.String()))
+		if st.ChecksumMode != openstor.ChecksumFullObjectMode.String() {
+			logError(testName, function, args, startTime, "", "Checksum mode is not full object", fmt.Errorf("got %s, want %s", st.ChecksumMode, openstor.ChecksumFullObjectMode.String()))
 		}
 
 		if st.Size != int64(bufSize) {
@@ -2525,7 +2525,7 @@ func testPutObjectWithTrailingChecksums() {
 	args := map[string]interface{}{
 		"bucketName": "",
 		"objectName": "",
-		"opts":       "minio.PutObjectOptions{UserMetadata: metadata, Progress: progress, TrailChecksum: xxx}",
+		"opts":       "openstor.PutObjectOptions{UserMetadata: metadata, Progress: progress, TrailChecksum: xxx}",
 	}
 
 	if !isFullMode() {
@@ -2544,7 +2544,7 @@ func testPutObjectWithTrailingChecksums() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -2552,18 +2552,18 @@ func testPutObjectWithTrailingChecksums() {
 
 	defer cleanupBucket(bucketName, c)
 	tests := []struct {
-		cs minio.ChecksumType
+		cs openstor.ChecksumType
 	}{
-		{cs: minio.ChecksumMD5},
-		{cs: minio.ChecksumSHA512},
-		{cs: minio.ChecksumXXHash64},
-		{cs: minio.ChecksumXXHash3},
-		{cs: minio.ChecksumXXHash128},
-		{cs: minio.ChecksumCRC64NVME},
-		{cs: minio.ChecksumCRC32C},
-		{cs: minio.ChecksumCRC32},
-		{cs: minio.ChecksumSHA1},
-		{cs: minio.ChecksumSHA256},
+		{cs: openstor.ChecksumMD5},
+		{cs: openstor.ChecksumSHA512},
+		{cs: openstor.ChecksumXXHash64},
+		{cs: openstor.ChecksumXXHash3},
+		{cs: openstor.ChecksumXXHash128},
+		{cs: openstor.ChecksumCRC64NVME},
+		{cs: openstor.ChecksumCRC32C},
+		{cs: openstor.ChecksumCRC32},
+		{cs: openstor.ChecksumSHA1},
+		{cs: openstor.ChecksumSHA256},
 	}
 	for _, test := range tests {
 		if os.Getenv("MINT_NO_FULL_OBJECT") != "" && test.cs.FullObjectRequested() {
@@ -2598,7 +2598,7 @@ func testPutObjectWithTrailingChecksums() {
 		args["range"] = "false"
 		args["checksum"] = test.cs.String()
 
-		resp, err := c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(b), int64(bufSize), minio.PutObjectOptions{
+		resp, err := c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(b), int64(bufSize), openstor.PutObjectOptions{
 			DisableMultipart:     true,
 			DisableContentSha256: true,
 			UserMetadata:         meta,
@@ -2628,7 +2628,7 @@ func testPutObjectWithTrailingChecksums() {
 		cmpChecksum(resp.ChecksumXXHash128, meta["x-amz-checksum-xxhash128"])
 
 		// Read the data back
-		gopts := minio.GetObjectOptions{Checksum: true}
+		gopts := openstor.GetObjectOptions{Checksum: true}
 
 		function = "GetObject(...)"
 		r, err := c.GetObject(context.Background(), bucketName, objectName, gopts)
@@ -2704,7 +2704,7 @@ func testPutObjectWithTrailingChecksums() {
 		cmpChecksum(st.ChecksumXXHash128, "")
 
 		function = "GetObjectAttributes(...)"
-		s, err := c.GetObjectAttributes(context.Background(), bucketName, objectName, minio.ObjectAttributesOptions{})
+		s, err := c.GetObjectAttributes(context.Background(), bucketName, objectName, openstor.ObjectAttributesOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "GetObjectAttributes failed", err)
 			return
@@ -2719,8 +2719,8 @@ func testPutObjectWithTrailingChecksums() {
 		cmpChecksum(s.Checksum.ChecksumXXHash64, meta["x-amz-checksum-xxhash64"])
 		cmpChecksum(s.Checksum.ChecksumXXHash3, meta["x-amz-checksum-xxhash3"])
 		cmpChecksum(s.Checksum.ChecksumXXHash128, meta["x-amz-checksum-xxhash128"])
-		if s.Checksum.ChecksumType != "" && s.Checksum.ChecksumType != minio.ChecksumFullObjectMode.String() {
-			logError(testName, function, args, startTime, "", "ChecksumType mismatch in GetObjectAttributes", fmt.Errorf("want %s, got %s", minio.ChecksumFullObjectMode.String(), s.Checksum.ChecksumType))
+		if s.Checksum.ChecksumType != "" && s.Checksum.ChecksumType != openstor.ChecksumFullObjectMode.String() {
+			logError(testName, function, args, startTime, "", "ChecksumType mismatch in GetObjectAttributes", fmt.Errorf("want %s, got %s", openstor.ChecksumFullObjectMode.String(), s.Checksum.ChecksumType))
 			return
 		}
 
@@ -2739,7 +2739,7 @@ func testPutMultipartObjectWithChecksums() {
 	args := map[string]interface{}{
 		"bucketName": "",
 		"objectName": "",
-		"opts":       "minio.PutObjectOptions{UserMetadata: metadata, Trailing: true}",
+		"opts":       "openstor.PutObjectOptions{UserMetadata: metadata, Trailing: true}",
 	}
 
 	if !isFullMode() {
@@ -2758,13 +2758,13 @@ func testPutMultipartObjectWithChecksums() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
 	}
 
-	hashMultiPart := func(b []byte, partSize int, cs minio.ChecksumType) string {
+	hashMultiPart := func(b []byte, partSize int, cs openstor.ChecksumType) string {
 		r := bytes.NewReader(b)
 		hasher := cs.Hasher()
 		if cs.FullObjectRequested() {
@@ -2798,20 +2798,20 @@ func testPutMultipartObjectWithChecksums() {
 	}
 	defer cleanupBucket(bucketName, c)
 	tests := []struct {
-		cs minio.ChecksumType
+		cs openstor.ChecksumType
 	}{
-		{cs: minio.ChecksumMD5},
-		{cs: minio.ChecksumSHA512},
-		{cs: minio.ChecksumXXHash64},
-		{cs: minio.ChecksumXXHash3},
-		{cs: minio.ChecksumXXHash128},
-		{cs: minio.ChecksumFullObjectCRC32},
-		{cs: minio.ChecksumFullObjectCRC32C},
-		{cs: minio.ChecksumCRC64NVME},
-		{cs: minio.ChecksumCRC32C},
-		{cs: minio.ChecksumCRC32},
-		{cs: minio.ChecksumSHA1},
-		{cs: minio.ChecksumSHA256},
+		{cs: openstor.ChecksumMD5},
+		{cs: openstor.ChecksumSHA512},
+		{cs: openstor.ChecksumXXHash64},
+		{cs: openstor.ChecksumXXHash3},
+		{cs: openstor.ChecksumXXHash128},
+		{cs: openstor.ChecksumFullObjectCRC32},
+		{cs: openstor.ChecksumFullObjectCRC32C},
+		{cs: openstor.ChecksumCRC64NVME},
+		{cs: openstor.ChecksumCRC32C},
+		{cs: openstor.ChecksumCRC32},
+		{cs: openstor.ChecksumSHA1},
+		{cs: openstor.ChecksumSHA256},
 	}
 
 	for _, test := range tests {
@@ -2854,7 +2854,7 @@ func testPutMultipartObjectWithChecksums() {
 
 		// Set correct CRC.
 		args["section"] = "PutObject"
-		resp, err := c.PutObject(context.Background(), bucketName, objectName, rd, int64(bufSize), minio.PutObjectOptions{
+		resp, err := c.PutObject(context.Background(), bucketName, objectName, rd, int64(bufSize), openstor.PutObjectOptions{
 			DisableContentSha256: true,
 			DisableMultipart:     false,
 			UserMetadata:         nil,
@@ -2871,54 +2871,54 @@ func testPutMultipartObjectWithChecksums() {
 		}
 
 		switch test.cs.Base() {
-		case minio.ChecksumCRC32C:
+		case openstor.ChecksumCRC32C:
 			cmpChecksum(resp.ChecksumCRC32C, wantChksm)
-		case minio.ChecksumCRC32:
+		case openstor.ChecksumCRC32:
 			cmpChecksum(resp.ChecksumCRC32, wantChksm)
-		case minio.ChecksumSHA1:
+		case openstor.ChecksumSHA1:
 			cmpChecksum(resp.ChecksumSHA1, wantChksm)
-		case minio.ChecksumSHA256:
+		case openstor.ChecksumSHA256:
 			cmpChecksum(resp.ChecksumSHA256, wantChksm)
-		case minio.ChecksumCRC64NVME:
+		case openstor.ChecksumCRC64NVME:
 			cmpChecksum(resp.ChecksumCRC64NVME, wantChksm)
-		case minio.ChecksumMD5:
+		case openstor.ChecksumMD5:
 			cmpChecksum(resp.ChecksumMD5, wantChksm)
-		case minio.ChecksumSHA512:
+		case openstor.ChecksumSHA512:
 			cmpChecksum(resp.ChecksumSHA512, wantChksm)
-		case minio.ChecksumXXHash64:
+		case openstor.ChecksumXXHash64:
 			cmpChecksum(resp.ChecksumXXHash64, wantChksm)
-		case minio.ChecksumXXHash3:
+		case openstor.ChecksumXXHash3:
 			cmpChecksum(resp.ChecksumXXHash3, wantChksm)
-		case minio.ChecksumXXHash128:
+		case openstor.ChecksumXXHash128:
 			cmpChecksum(resp.ChecksumXXHash128, wantChksm)
 		}
 
 		args["section"] = "HeadObject"
-		st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{Checksum: true})
+		st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{Checksum: true})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "StatObject failed", err)
 			return
 		}
 		switch test.cs.Base() {
-		case minio.ChecksumCRC32C:
+		case openstor.ChecksumCRC32C:
 			cmpChecksum(st.ChecksumCRC32C, wantChksm)
-		case minio.ChecksumCRC32:
+		case openstor.ChecksumCRC32:
 			cmpChecksum(st.ChecksumCRC32, wantChksm)
-		case minio.ChecksumSHA1:
+		case openstor.ChecksumSHA1:
 			cmpChecksum(st.ChecksumSHA1, wantChksm)
-		case minio.ChecksumSHA256:
+		case openstor.ChecksumSHA256:
 			cmpChecksum(st.ChecksumSHA256, wantChksm)
-		case minio.ChecksumCRC64NVME:
+		case openstor.ChecksumCRC64NVME:
 			cmpChecksum(st.ChecksumCRC64NVME, wantChksm)
-		case minio.ChecksumMD5:
+		case openstor.ChecksumMD5:
 			cmpChecksum(st.ChecksumMD5, wantChksm)
-		case minio.ChecksumSHA512:
+		case openstor.ChecksumSHA512:
 			cmpChecksum(st.ChecksumSHA512, wantChksm)
-		case minio.ChecksumXXHash64:
+		case openstor.ChecksumXXHash64:
 			cmpChecksum(st.ChecksumXXHash64, wantChksm)
-		case minio.ChecksumXXHash3:
+		case openstor.ChecksumXXHash3:
 			cmpChecksum(st.ChecksumXXHash3, wantChksm)
-		case minio.ChecksumXXHash128:
+		case openstor.ChecksumXXHash128:
 			cmpChecksum(st.ChecksumXXHash128, wantChksm)
 		}
 
@@ -2927,10 +2927,10 @@ func testPutMultipartObjectWithChecksums() {
 		// of the full object when HeadObject is called on the copy.
 		args["section"] = "CopyObject"
 		objectCopyName := objectName + "-copy"
-		_, err = c.CopyObject(context.Background(), minio.CopyDestOptions{
+		_, err = c.CopyObject(context.Background(), openstor.CopyDestOptions{
 			Bucket: bucketName,
 			Object: objectCopyName,
-		}, minio.CopySrcOptions{
+		}, openstor.CopySrcOptions{
 			Bucket: bucketName,
 			Object: objectName,
 		})
@@ -2940,36 +2940,36 @@ func testPutMultipartObjectWithChecksums() {
 		}
 
 		args["section"] = "HeadObject-Copy"
-		st, err = c.StatObject(context.Background(), bucketName, objectCopyName, minio.StatObjectOptions{Checksum: true})
+		st, err = c.StatObject(context.Background(), bucketName, objectCopyName, openstor.StatObjectOptions{Checksum: true})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "StatObject failed", err)
 			return
 		}
 		switch test.cs.Base() {
-		case minio.ChecksumCRC32C:
+		case openstor.ChecksumCRC32C:
 			cmpChecksum(st.ChecksumCRC32C, wantFullObjectChksm)
-		case minio.ChecksumCRC32:
+		case openstor.ChecksumCRC32:
 			cmpChecksum(st.ChecksumCRC32, wantFullObjectChksm)
-		case minio.ChecksumSHA1:
+		case openstor.ChecksumSHA1:
 			cmpChecksum(st.ChecksumSHA1, wantFullObjectChksm)
-		case minio.ChecksumSHA256:
+		case openstor.ChecksumSHA256:
 			cmpChecksum(st.ChecksumSHA256, wantFullObjectChksm)
-		case minio.ChecksumCRC64NVME:
+		case openstor.ChecksumCRC64NVME:
 			cmpChecksum(st.ChecksumCRC64NVME, wantFullObjectChksm)
-		case minio.ChecksumMD5:
+		case openstor.ChecksumMD5:
 			cmpChecksum(st.ChecksumMD5, wantFullObjectChksm)
-		case minio.ChecksumSHA512:
+		case openstor.ChecksumSHA512:
 			cmpChecksum(st.ChecksumSHA512, wantFullObjectChksm)
-		case minio.ChecksumXXHash64:
+		case openstor.ChecksumXXHash64:
 			cmpChecksum(st.ChecksumXXHash64, wantFullObjectChksm)
-		case minio.ChecksumXXHash3:
+		case openstor.ChecksumXXHash3:
 			cmpChecksum(st.ChecksumXXHash3, wantFullObjectChksm)
-		case minio.ChecksumXXHash128:
+		case openstor.ChecksumXXHash128:
 			cmpChecksum(st.ChecksumXXHash128, wantFullObjectChksm)
 		}
 
 		args["section"] = "GetObjectAttributes"
-		s, err := c.GetObjectAttributes(context.Background(), bucketName, objectName, minio.ObjectAttributesOptions{})
+		s, err := c.GetObjectAttributes(context.Background(), bucketName, objectName, openstor.ObjectAttributesOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "GetObjectAttributes failed", err)
 			return
@@ -2980,47 +2980,47 @@ func testPutMultipartObjectWithChecksums() {
 		}
 		switch test.cs {
 		// Full Object CRC does not return anything with GetObjectAttributes
-		case minio.ChecksumCRC32C:
+		case openstor.ChecksumCRC32C:
 			cmpChecksum(s.Checksum.ChecksumCRC32C, wantChksm)
-		case minio.ChecksumCRC32:
+		case openstor.ChecksumCRC32:
 			cmpChecksum(s.Checksum.ChecksumCRC32, wantChksm)
-		case minio.ChecksumSHA1:
+		case openstor.ChecksumSHA1:
 			cmpChecksum(s.Checksum.ChecksumSHA1, wantChksm)
-		case minio.ChecksumSHA256:
+		case openstor.ChecksumSHA256:
 			cmpChecksum(s.Checksum.ChecksumSHA256, wantChksm)
-		case minio.ChecksumCRC64NVME:
+		case openstor.ChecksumCRC64NVME:
 			cmpChecksum(s.Checksum.ChecksumCRC64NVME, wantChksm)
-		case minio.ChecksumMD5:
+		case openstor.ChecksumMD5:
 			cmpChecksum(s.Checksum.ChecksumMD5, wantChksm)
-		case minio.ChecksumSHA512:
+		case openstor.ChecksumSHA512:
 			cmpChecksum(s.Checksum.ChecksumSHA512, wantChksm)
-		case minio.ChecksumXXHash64:
+		case openstor.ChecksumXXHash64:
 			cmpChecksum(s.Checksum.ChecksumXXHash64, wantChksm)
-		case minio.ChecksumXXHash3:
+		case openstor.ChecksumXXHash3:
 			cmpChecksum(s.Checksum.ChecksumXXHash3, wantChksm)
-		case minio.ChecksumXXHash128:
+		case openstor.ChecksumXXHash128:
 			cmpChecksum(s.Checksum.ChecksumXXHash128, wantChksm)
 		}
 
 		if s.Checksum.ChecksumType != "" {
 			var wantType string
 			if test.cs.FullObjectRequested() {
-				wantType = minio.ChecksumFullObjectMode.String()
+				wantType = openstor.ChecksumFullObjectMode.String()
 			} else {
-				wantType = minio.ChecksumCompositeMode.String()
+				wantType = openstor.ChecksumCompositeMode.String()
 			}
 			cmpChecksum(s.Checksum.ChecksumType, wantType)
 		}
 
 		for _, part := range s.ObjectParts.Parts {
-			if test.cs == minio.ChecksumCRC64NVME && part.ChecksumCRC64NVME == "" {
+			if test.cs == openstor.ChecksumCRC64NVME && part.ChecksumCRC64NVME == "" {
 				logError(testName, function, args, startTime, "", "Part missing CRC64NVME checksum in GetObjectAttributes", fmt.Errorf("part %d", part.PartNumber))
 				return
 			}
 		}
 
 		// Read the data back
-		gopts := minio.GetObjectOptions{Checksum: true}
+		gopts := openstor.GetObjectOptions{Checksum: true}
 		gopts.PartNumber = 2
 
 		// We cannot use StatObject, since it ignores partnumber.
@@ -3044,28 +3044,28 @@ func testPutMultipartObjectWithChecksums() {
 
 		switch test.cs {
 		// Full Object CRC does not return any part CRC for whatever reason.
-		case minio.ChecksumCRC32C:
+		case openstor.ChecksumCRC32C:
 			cmpChecksum(st.ChecksumCRC32C, wantChksm)
-		case minio.ChecksumCRC32:
+		case openstor.ChecksumCRC32:
 			cmpChecksum(st.ChecksumCRC32, wantChksm)
-		case minio.ChecksumSHA1:
+		case openstor.ChecksumSHA1:
 			cmpChecksum(st.ChecksumSHA1, wantChksm)
-		case minio.ChecksumSHA256:
+		case openstor.ChecksumSHA256:
 			cmpChecksum(st.ChecksumSHA256, wantChksm)
-		case minio.ChecksumCRC64NVME:
+		case openstor.ChecksumCRC64NVME:
 			// AWS doesn't return part checksum, but may in the future.
 			if st.ChecksumCRC64NVME != "" {
 				cmpChecksum(st.ChecksumCRC64NVME, wantChksm)
 			}
-		case minio.ChecksumMD5:
+		case openstor.ChecksumMD5:
 			cmpChecksum(st.ChecksumMD5, wantChksm)
-		case minio.ChecksumSHA512:
+		case openstor.ChecksumSHA512:
 			cmpChecksum(st.ChecksumSHA512, wantChksm)
-		case minio.ChecksumXXHash64:
+		case openstor.ChecksumXXHash64:
 			cmpChecksum(st.ChecksumXXHash64, wantChksm)
-		case minio.ChecksumXXHash3:
+		case openstor.ChecksumXXHash3:
 			cmpChecksum(st.ChecksumXXHash3, wantChksm)
-		case minio.ChecksumXXHash128:
+		case openstor.ChecksumXXHash128:
 			cmpChecksum(st.ChecksumXXHash128, wantChksm)
 		}
 
@@ -3084,7 +3084,7 @@ func testTrailingChecksums() {
 	args := map[string]interface{}{
 		"bucketName": "",
 		"objectName": "",
-		"opts":       "minio.PutObjectOptions{UserMetadata: metadata, Progress: progress}",
+		"opts":       "openstor.PutObjectOptions{UserMetadata: metadata, Progress: progress}",
 	}
 
 	if !isFullMode() {
@@ -3103,13 +3103,13 @@ func testTrailingChecksums() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
 	}
 
-	hashMultiPart := func(b []byte, partSize int, hasher hash.Hash) (oparts []minio.ObjectPart) {
+	hashMultiPart := func(b []byte, partSize int, hasher hash.Hash) (oparts []openstor.ObjectPart) {
 		r := bytes.NewReader(b)
 		tmp := make([]byte, partSize)
 		parts := 0
@@ -3124,7 +3124,7 @@ func testTrailingChecksums() {
 			parts++
 			hasher.Reset()
 			hasher.Write(tmp[:n])
-			oparts = append(oparts, minio.ObjectPart{
+			oparts = append(oparts, openstor.ObjectPart{
 				PartNumber:     parts,
 				Size:           int64(n),
 				ChecksumCRC32C: base64.StdEncoding.EncodeToString(hasher.Sum(nil)),
@@ -3145,55 +3145,55 @@ func testTrailingChecksums() {
 		ChecksumCRC32C string
 		ChecksumSHA1   string
 		ChecksumSHA256 string
-		PO             minio.PutObjectOptions
+		PO             openstor.PutObjectOptions
 	}{
 		// Currently there is no way to override the checksum type.
 		{
 			header:         "x-amz-checksum-crc32c",
 			hasher:         crc32.New(crc32.MakeTable(crc32.Castagnoli)),
 			ChecksumCRC32C: "set",
-			PO: minio.PutObjectOptions{
+			PO: openstor.PutObjectOptions{
 				DisableContentSha256: true,
 				DisableMultipart:     false,
 				UserMetadata:         nil,
 				PartSize:             5 << 20,
-				Checksum:             minio.ChecksumFullObjectCRC32C,
+				Checksum:             openstor.ChecksumFullObjectCRC32C,
 			},
 		},
 		{
 			header:         "x-amz-checksum-crc32c",
 			hasher:         crc32.New(crc32.MakeTable(crc32.Castagnoli)),
 			ChecksumCRC32C: "set",
-			PO: minio.PutObjectOptions{
+			PO: openstor.PutObjectOptions{
 				DisableContentSha256: true,
 				DisableMultipart:     false,
 				UserMetadata:         nil,
 				PartSize:             6_645_654, // Rather arbitrary size
-				Checksum:             minio.ChecksumFullObjectCRC32C,
+				Checksum:             openstor.ChecksumFullObjectCRC32C,
 			},
 		},
 		{
 			header:         "x-amz-checksum-crc32c",
 			hasher:         crc32.New(crc32.MakeTable(crc32.Castagnoli)),
 			ChecksumCRC32C: "set",
-			PO: minio.PutObjectOptions{
+			PO: openstor.PutObjectOptions{
 				DisableContentSha256: false,
 				DisableMultipart:     false,
 				UserMetadata:         nil,
 				PartSize:             5 << 20,
-				Checksum:             minio.ChecksumFullObjectCRC32C,
+				Checksum:             openstor.ChecksumFullObjectCRC32C,
 			},
 		},
 		{
 			header:         "x-amz-checksum-crc32c",
 			hasher:         crc32.New(crc32.MakeTable(crc32.Castagnoli)),
 			ChecksumCRC32C: "set",
-			PO: minio.PutObjectOptions{
+			PO: openstor.PutObjectOptions{
 				DisableContentSha256: false,
 				DisableMultipart:     false,
 				UserMetadata:         nil,
 				PartSize:             6_645_654, // Rather arbitrary size
-				Checksum:             minio.ChecksumFullObjectCRC32C,
+				Checksum:             openstor.ChecksumFullObjectCRC32C,
 			},
 		},
 	}
@@ -3223,7 +3223,7 @@ func testTrailingChecksums() {
 		h.Reset()
 
 		parts := hashMultiPart(b, int(test.PO.PartSize), test.hasher)
-		cksum, err := minio.ChecksumFullObjectCRC32C.FullObjectChecksum(parts)
+		cksum, err := openstor.ChecksumFullObjectCRC32C.FullObjectChecksum(parts)
 		if err != nil {
 			logError(testName, function, args, startTime, "", "checksum calculation failed", err)
 			return
@@ -3243,7 +3243,7 @@ func testTrailingChecksums() {
 		cmpChecksum(resp.ChecksumCRC32C, test.ChecksumCRC32C)
 
 		// Read the data back
-		gopts := minio.GetObjectOptions{Checksum: true}
+		gopts := openstor.GetObjectOptions{Checksum: true}
 		gopts.PartNumber = 2
 
 		// We cannot use StatObject, since it ignores partnumber.
@@ -3294,7 +3294,7 @@ func testPutObjectWithAutomaticChecksums() {
 	args := map[string]interface{}{
 		"bucketName": "",
 		"objectName": "",
-		"opts":       "minio.PutObjectOptions{UserMetadata: metadata, Progress: progress}",
+		"opts":       "openstor.PutObjectOptions{UserMetadata: metadata, Progress: progress}",
 	}
 
 	if !isFullMode() {
@@ -3313,7 +3313,7 @@ func testPutObjectWithAutomaticChecksums() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -3364,7 +3364,7 @@ func testPutObjectWithAutomaticChecksums() {
 		meta[test.header] = base64.StdEncoding.EncodeToString(h.Sum(nil))
 		args["metadata"] = meta
 
-		resp, err := c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(b), int64(bufSize), minio.PutObjectOptions{
+		resp, err := c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(b), int64(bufSize), openstor.PutObjectOptions{
 			DisableMultipart:     true,
 			UserMetadata:         nil,
 			DisableContentSha256: true,
@@ -3386,7 +3386,7 @@ func testPutObjectWithAutomaticChecksums() {
 
 		// Usually this will be the same as above, since we skip automatic checksum when SHA256 content is sent.
 		// When/if we add a checksum control to PutObjectOptions this will make more sense.
-		resp, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(b), int64(bufSize), minio.PutObjectOptions{
+		resp, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(b), int64(bufSize), openstor.PutObjectOptions{
 			DisableMultipart:     true,
 			UserMetadata:         nil,
 			DisableContentSha256: false,
@@ -3408,7 +3408,7 @@ func testPutObjectWithAutomaticChecksums() {
 		sh256 := sha256.Sum256(b)
 		meta = map[string]string{"x-amz-checksum-sha256": base64.StdEncoding.EncodeToString(sh256[:])}
 		args["metadata"] = meta
-		resp, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(b), int64(bufSize), minio.PutObjectOptions{
+		resp, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(b), int64(bufSize), openstor.PutObjectOptions{
 			DisableMultipart:     true,
 			UserMetadata:         meta,
 			DisableContentSha256: true,
@@ -3435,7 +3435,7 @@ func testGetObjectAttributes() {
 	args := map[string]interface{}{
 		"bucketName": "",
 		"objectName": "",
-		"opts":       "minio.ObjectAttributesOptions{}",
+		"opts":       "openstor.ObjectAttributesOptions{}",
 	}
 
 	if !isFullMode() {
@@ -3454,7 +3454,7 @@ func testGetObjectAttributes() {
 	err = c.MakeBucket(
 		context.Background(),
 		bucketName,
-		minio.MakeBucketOptions{Region: "us-east-1"},
+		openstor.MakeBucketOptions{Region: "us-east-1"},
 	)
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
@@ -3466,7 +3466,7 @@ func testGetObjectAttributes() {
 	err = c.MakeBucket(
 		context.Background(),
 		bucketNameV,
-		minio.MakeBucketOptions{Region: "us-east-1"},
+		openstor.MakeBucketOptions{Region: "us-east-1"},
 	)
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
@@ -3504,10 +3504,10 @@ func testGetObjectAttributes() {
 		reader := getDataReader(v.ObjectReaderType)
 
 		args["objectName"] = v.Object
-		testFiles[i].UploadInfo, err = c.PutObject(context.Background(), v.Bucket, v.Object, reader, int64(bufSize), minio.PutObjectOptions{
+		testFiles[i].UploadInfo, err = c.PutObject(context.Background(), v.Bucket, v.Object, reader, int64(bufSize), openstor.PutObjectOptions{
 			ContentType:    v.ContentType,
 			SendContentMd5: v.SendContentMd5,
-			Checksum:       minio.ChecksumCRC32C,
+			Checksum:       openstor.ChecksumCRC32C,
 		})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "PutObject failed", err)
@@ -3518,7 +3518,7 @@ func testGetObjectAttributes() {
 	testTable := make(map[string]objectAttributesTableTest)
 
 	testTable["none-versioned"] = objectAttributesTableTest{
-		opts: minio.ObjectAttributesOptions{},
+		opts: openstor.ObjectAttributesOptions{},
 		test: objectAttributesTestOptions{
 			TestFileName:     "file2",
 			StorageClass:     "STANDARD",
@@ -3529,7 +3529,7 @@ func testGetObjectAttributes() {
 	}
 
 	testTable["0-to-0-marker"] = objectAttributesTableTest{
-		opts: minio.ObjectAttributesOptions{
+		opts: openstor.ObjectAttributesOptions{
 			PartNumberMarker: 0,
 			MaxParts:         0,
 		},
@@ -3543,7 +3543,7 @@ func testGetObjectAttributes() {
 	}
 
 	testTable["0-marker-to-max"] = objectAttributesTableTest{
-		opts: minio.ObjectAttributesOptions{
+		opts: openstor.ObjectAttributesOptions{
 			PartNumberMarker: 0,
 			MaxParts:         10000,
 		},
@@ -3557,7 +3557,7 @@ func testGetObjectAttributes() {
 	}
 
 	testTable["0-to-1-marker"] = objectAttributesTableTest{
-		opts: minio.ObjectAttributesOptions{
+		opts: openstor.ObjectAttributesOptions{
 			PartNumberMarker: 0,
 			MaxParts:         1,
 		},
@@ -3571,7 +3571,7 @@ func testGetObjectAttributes() {
 	}
 
 	testTable["7-to-6-marker"] = objectAttributesTableTest{
-		opts: minio.ObjectAttributesOptions{
+		opts: openstor.ObjectAttributesOptions{
 			PartNumberMarker: 7,
 			MaxParts:         6,
 		},
@@ -3585,7 +3585,7 @@ func testGetObjectAttributes() {
 	}
 
 	testTable["versioned"] = objectAttributesTableTest{
-		opts: minio.ObjectAttributesOptions{},
+		opts: openstor.ObjectAttributesOptions{},
 		test: objectAttributesTestOptions{
 			TestFileName:    "file1",
 			StorageClass:    "STANDARD",
@@ -3634,7 +3634,7 @@ func testGetObjectAttributesSSECEncryption() {
 	args := map[string]interface{}{
 		"bucketName": "",
 		"objectName": "",
-		"opts":       "minio.ObjectAttributesOptions{}",
+		"opts":       "openstor.ObjectAttributesOptions{}",
 	}
 
 	if !isFullMode() {
@@ -3653,7 +3653,7 @@ func testGetObjectAttributesSSECEncryption() {
 	err = c.MakeBucket(
 		context.Background(),
 		bucketName,
-		minio.MakeBucketOptions{Region: "us-east-1"},
+		openstor.MakeBucketOptions{Region: "us-east-1"},
 	)
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
@@ -3669,19 +3669,19 @@ func testGetObjectAttributesSSECEncryption() {
 
 	sse := encrypt.DefaultPBKDF([]byte("word1 word2 word3 word4"), []byte(bucketName+objectName))
 
-	info, err := c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{
+	info, err := c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{
 		ContentType:          "content/custom",
 		SendContentMd5:       false,
 		ServerSideEncryption: sse,
 		PartSize:             uint64(bufSize) / 2,
-		Checksum:             minio.ChecksumCRC32C,
+		Checksum:             openstor.ChecksumCRC32C,
 	})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
-	opts := minio.ObjectAttributesOptions{
+	opts := openstor.ObjectAttributesOptions{
 		ServerSideEncryption: sse,
 	}
 	attr, err := c.GetObjectAttributes(context.Background(), bucketName, objectName, opts)
@@ -3713,7 +3713,7 @@ func testGetObjectAttributesErrorCases() {
 	args := map[string]interface{}{
 		"bucketName": "",
 		"objectName": "",
-		"opts":       "minio.ObjectAttributesOptions{}",
+		"opts":       "openstor.ObjectAttributesOptions{}",
 	}
 
 	if !isFullMode() {
@@ -3730,14 +3730,14 @@ func testGetObjectAttributesErrorCases() {
 	unknownBucket := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-bucket-")
 	unknownObject := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-object-")
 
-	_, err = c.GetObjectAttributes(context.Background(), unknownBucket, unknownObject, minio.ObjectAttributesOptions{})
+	_, err = c.GetObjectAttributes(context.Background(), unknownBucket, unknownObject, openstor.ObjectAttributesOptions{})
 	if err == nil {
 		logError(testName, function, args, startTime, "", "GetObjectAttributes failed", nil)
 		return
 	}
 
-	errorResponse := err.(minio.ErrorResponse)
-	if errorResponse.Code != minio.NoSuchBucket {
+	errorResponse := err.(openstor.ErrorResponse)
+	if errorResponse.Code != openstor.NoSuchBucket {
 		logError(testName, function, args, startTime, "", "Invalid error code, expected NoSuchBucket but got "+errorResponse.Code, nil)
 		return
 	}
@@ -3747,7 +3747,7 @@ func testGetObjectAttributesErrorCases() {
 	err = c.MakeBucket(
 		context.Background(),
 		bucketName,
-		minio.MakeBucketOptions{Region: "us-east-1"},
+		openstor.MakeBucketOptions{Region: "us-east-1"},
 	)
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
@@ -3759,7 +3759,7 @@ func testGetObjectAttributesErrorCases() {
 	err = c.MakeBucket(
 		context.Background(),
 		bucketNameV,
-		minio.MakeBucketOptions{Region: "us-east-1"},
+		openstor.MakeBucketOptions{Region: "us-east-1"},
 	)
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
@@ -3773,40 +3773,40 @@ func testGetObjectAttributesErrorCases() {
 	defer cleanupBucket(bucketName, c)
 	defer cleanupVersionedBucket(bucketNameV, c)
 
-	_, err = c.GetObjectAttributes(context.Background(), bucketName, unknownObject, minio.ObjectAttributesOptions{})
+	_, err = c.GetObjectAttributes(context.Background(), bucketName, unknownObject, openstor.ObjectAttributesOptions{})
 	if err == nil {
 		logError(testName, function, args, startTime, "", "GetObjectAttributes failed", nil)
 		return
 	}
 
-	errorResponse = err.(minio.ErrorResponse)
-	if errorResponse.Code != minio.NoSuchKey {
-		logError(testName, function, args, startTime, "", "Invalid error code, expected "+minio.NoSuchKey+" but got "+errorResponse.Code, nil)
+	errorResponse = err.(openstor.ErrorResponse)
+	if errorResponse.Code != openstor.NoSuchKey {
+		logError(testName, function, args, startTime, "", "Invalid error code, expected "+openstor.NoSuchKey+" but got "+errorResponse.Code, nil)
 		return
 	}
 
-	_, err = c.GetObjectAttributes(context.Background(), bucketName, "", minio.ObjectAttributesOptions{})
+	_, err = c.GetObjectAttributes(context.Background(), bucketName, "", openstor.ObjectAttributesOptions{})
 	if err == nil {
 		logError(testName, function, args, startTime, "", "GetObjectAttributes with empty object name should have failed", nil)
 		return
 	}
 
-	_, err = c.GetObjectAttributes(context.Background(), "", unknownObject, minio.ObjectAttributesOptions{})
+	_, err = c.GetObjectAttributes(context.Background(), "", unknownObject, openstor.ObjectAttributesOptions{})
 	if err == nil {
 		logError(testName, function, args, startTime, "", "GetObjectAttributes with empty bucket name should have failed", nil)
 		return
 	}
 
-	_, err = c.GetObjectAttributes(context.Background(), bucketNameV, unknownObject, minio.ObjectAttributesOptions{
+	_, err = c.GetObjectAttributes(context.Background(), bucketNameV, unknownObject, openstor.ObjectAttributesOptions{
 		VersionID: uuid.NewString(),
 	})
 	if err == nil {
 		logError(testName, function, args, startTime, "", "GetObjectAttributes with empty bucket name should have failed", nil)
 		return
 	}
-	errorResponse = err.(minio.ErrorResponse)
-	if errorResponse.Code != minio.NoSuchVersion {
-		logError(testName, function, args, startTime, "", "Invalid error code, expected "+minio.NoSuchVersion+" but got "+errorResponse.Code, nil)
+	errorResponse = err.(openstor.ErrorResponse)
+	if errorResponse.Code != openstor.NoSuchVersion {
+		logError(testName, function, args, startTime, "", "Invalid error code, expected "+openstor.NoSuchVersion+" but got "+errorResponse.Code, nil)
 		return
 	}
 
@@ -3819,11 +3819,11 @@ type objectAttributesNewObject struct {
 	Bucket           string
 	ContentType      string
 	SendContentMd5   bool
-	UploadInfo       minio.UploadInfo
+	UploadInfo       openstor.UploadInfo
 }
 
 type objectAttributesTableTest struct {
-	opts minio.ObjectAttributesOptions
+	opts openstor.ObjectAttributesOptions
 	test objectAttributesTestOptions
 }
 
@@ -3838,7 +3838,7 @@ type objectAttributesTestOptions struct {
 	HasParts         bool
 }
 
-func validateObjectAttributeRequest(OA *minio.ObjectAttributes, opts *minio.ObjectAttributesOptions, test *objectAttributesTestOptions) (err error) {
+func validateObjectAttributeRequest(OA *openstor.ObjectAttributes, opts *openstor.ObjectAttributesOptions, test *objectAttributesTestOptions) (err error) {
 	if opts.VersionID != "" {
 		if OA.VersionID != opts.VersionID {
 			err = fmt.Errorf("Expected versionId %s but got versionId %s", opts.VersionID, OA.VersionID)
@@ -3965,7 +3965,7 @@ func testPutObjectWithMetadata() {
 	args := map[string]interface{}{
 		"bucketName": "",
 		"objectName": "",
-		"opts":       "minio.PutObjectOptions{UserMetadata: metadata, Progress: progress}",
+		"opts":       "openstor.PutObjectOptions{UserMetadata: metadata, Progress: progress}",
 	}
 
 	if !isFullMode() {
@@ -3984,7 +3984,7 @@ func testPutObjectWithMetadata() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -4008,7 +4008,7 @@ func testPutObjectWithMetadata() {
 		"X-Amz-Meta-CustomKey": {"extra  spaces  in   value"},
 	}
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{
 		ContentType: customContentType,
 	})
 	if err != nil {
@@ -4017,7 +4017,7 @@ func testPutObjectWithMetadata() {
 	}
 
 	// Read the data back
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -4075,7 +4075,7 @@ func testPutObjectWithContentLanguage() {
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 	args["bucketName"] = bucketName
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -4084,7 +4084,7 @@ func testPutObjectWithContentLanguage() {
 	defer cleanupBucket(bucketName, c)
 
 	data := []byte{}
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(data), int64(0), minio.PutObjectOptions{
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(data), int64(0), openstor.PutObjectOptions{
 		ContentLanguage: "en",
 	})
 	if err != nil {
@@ -4092,7 +4092,7 @@ func testPutObjectWithContentLanguage() {
 		return
 	}
 
-	objInfo, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{})
+	objInfo, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject failed", err)
 		return
@@ -4130,7 +4130,7 @@ func testPutObjectStreaming() {
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 	args["bucketName"] = bucketName
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -4143,7 +4143,7 @@ func testPutObjectStreaming() {
 
 	for _, size := range sizes {
 		data := newRandomReader(size, size)
-		ui, err := c.PutObject(context.Background(), bucketName, objectName, data, int64(size), minio.PutObjectOptions{})
+		ui, err := c.PutObject(context.Background(), bucketName, objectName, data, int64(size), openstor.PutObjectOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "PutObjectStreaming failed", err)
 			return
@@ -4154,7 +4154,7 @@ func testPutObjectStreaming() {
 			return
 		}
 
-		objInfo, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{})
+		objInfo, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "StatObject failed", err)
 			return
@@ -4177,7 +4177,7 @@ func testPutObjectPreconditionOnNonExistent() {
 	args := map[string]interface{}{
 		"bucketName": "",
 		"objectName": "",
-		"opts":       "minio.PutObjectOptions{SetMatchETag/SetMatchETagExcept}",
+		"opts":       "openstor.PutObjectOptions{SetMatchETag/SetMatchETagExcept}",
 	}
 
 	c, err := NewClient(ClientConfig{})
@@ -4189,7 +4189,7 @@ func testPutObjectPreconditionOnNonExistent() {
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 	args["bucketName"] = bucketName
 
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -4203,7 +4203,7 @@ func testPutObjectPreconditionOnNonExistent() {
 
 	data := bytes.NewReader([]byte("test data"))
 
-	opts := minio.PutObjectOptions{}
+	opts := openstor.PutObjectOptions{}
 	opts.SetMatchETag("some-etag")
 
 	_, err = c.PutObject(context.Background(), bucketName, objectName, data, int64(data.Len()), opts)
@@ -4212,7 +4212,7 @@ func testPutObjectPreconditionOnNonExistent() {
 		return
 	}
 
-	errResp := minio.ToErrorResponse(err)
+	errResp := openstor.ToErrorResponse(err)
 	if errResp.Code != "NoSuchKey" {
 		logError(testName, function, args, startTime, "", fmt.Sprintf("Expected NoSuchKey error (AWS standard for non-existent objects), got %s", errResp.Code), err)
 		return
@@ -4223,7 +4223,7 @@ func testPutObjectPreconditionOnNonExistent() {
 	args["objectName"] = objectName2
 
 	data2 := bytes.NewReader([]byte("test data 2"))
-	opts2 := minio.PutObjectOptions{}
+	opts2 := openstor.PutObjectOptions{}
 	opts2.SetMatchETagExcept("some-etag")
 
 	_, err = c.PutObject(context.Background(), bucketName, objectName2, data2, int64(data2.Len()), opts2)
@@ -4238,7 +4238,7 @@ func testPutObjectPreconditionOnNonExistent() {
 	data3 := bytes.Repeat([]byte("a"), 5*1024*1024+1)
 	reader3 := bytes.NewReader(data3)
 
-	opts3 := minio.PutObjectOptions{}
+	opts3 := openstor.PutObjectOptions{}
 	opts3.SetMatchETag("non-existent-etag")
 
 	_, err = c.PutObject(context.Background(), bucketName, objectName3, reader3, int64(len(data3)), opts3)
@@ -4247,7 +4247,7 @@ func testPutObjectPreconditionOnNonExistent() {
 		return
 	}
 
-	errResp = minio.ToErrorResponse(err)
+	errResp = openstor.ToErrorResponse(err)
 	if errResp.Code != "NoSuchKey" {
 		logError(testName, function, args, startTime, "", fmt.Sprintf("Expected NoSuchKey error (AWS standard for non-existent objects) for multipart, got %s", errResp.Code), err)
 		return
@@ -4275,7 +4275,7 @@ func testGetObjectSeekEnd() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -4298,14 +4298,14 @@ func testGetObjectSeekEnd() {
 		return
 	}
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
 	// Read the data back
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -4383,7 +4383,7 @@ func testGetObjectClosedTwice() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -4400,14 +4400,14 @@ func testGetObjectClosedTwice() {
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 	args["objectName"] = objectName
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
 	// Read the data back
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -4460,7 +4460,7 @@ func testRemoveObjectsContext() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -4473,18 +4473,18 @@ func testRemoveObjectsContext() {
 
 	// Multi remove of 20 objects.
 	nrObjects := 20
-	objectsCh := make(chan minio.ObjectInfo)
+	objectsCh := make(chan openstor.ObjectInfo)
 	go func() {
 		defer close(objectsCh)
 		for i := 0; i < nrObjects; i++ {
 			objectName := "sample" + strconv.Itoa(i) + ".txt"
 			info, err := c.PutObject(context.Background(), bucketName, objectName, r, 8,
-				minio.PutObjectOptions{ContentType: "application/octet-stream"})
+				openstor.PutObjectOptions{ContentType: "application/octet-stream"})
 			if err != nil {
 				logError(testName, function, args, startTime, "", "PutObject failed", err)
 				continue
 			}
-			objectsCh <- minio.ObjectInfo{
+			objectsCh <- openstor.ObjectInfo{
 				Key:       info.Key,
 				VersionID: info.VersionID,
 			}
@@ -4496,7 +4496,7 @@ func testRemoveObjectsContext() {
 	defer cancel()
 
 	// Call RemoveObjects API with short timeout.
-	errorCh := c.RemoveObjects(ctx, bucketName, objectsCh, minio.RemoveObjectsOptions{})
+	errorCh := c.RemoveObjects(ctx, bucketName, objectsCh, openstor.RemoveObjectsOptions{})
 	// Check for error.
 	select {
 	case r := <-errorCh:
@@ -4510,7 +4510,7 @@ func testRemoveObjectsContext() {
 	args["ctx"] = ctx
 	defer cancel()
 	// Perform RemoveObjects with the longer timeout. Expect the removals to succeed.
-	errorCh = c.RemoveObjects(ctx, bucketName, objectsCh, minio.RemoveObjectsOptions{})
+	errorCh = c.RemoveObjects(ctx, bucketName, objectsCh, openstor.RemoveObjectsOptions{})
 	select {
 	case r, more := <-errorCh:
 		if more || r.Err != nil {
@@ -4543,7 +4543,7 @@ func testRemoveMultipleObjects() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -4556,7 +4556,7 @@ func testRemoveMultipleObjects() {
 	// Multi remove of 1100 objects
 	nrObjects := 1100
 
-	objectsCh := make(chan minio.ObjectInfo)
+	objectsCh := make(chan openstor.ObjectInfo)
 
 	go func() {
 		defer close(objectsCh)
@@ -4564,12 +4564,12 @@ func testRemoveMultipleObjects() {
 		for i := 0; i < nrObjects; i++ {
 			objectName := "sample" + strconv.Itoa(i) + ".txt"
 			info, err := c.PutObject(context.Background(), bucketName, objectName, r, 1,
-				minio.PutObjectOptions{ContentType: "application/octet-stream"})
+				openstor.PutObjectOptions{ContentType: "application/octet-stream"})
 			if err != nil {
 				logError(testName, function, args, startTime, "", "PutObject failed", err)
 				continue
 			}
-			objectsCh <- minio.ObjectInfo{
+			objectsCh <- openstor.ObjectInfo{
 				Key:       info.Key,
 				VersionID: info.VersionID,
 			}
@@ -4577,7 +4577,7 @@ func testRemoveMultipleObjects() {
 	}()
 
 	// Call RemoveObjects API
-	errorCh := c.RemoveObjects(context.Background(), bucketName, objectsCh, minio.RemoveObjectsOptions{})
+	errorCh := c.RemoveObjects(context.Background(), bucketName, objectsCh, openstor.RemoveObjectsOptions{})
 
 	// Check if errorCh doesn't receive any error
 	select {
@@ -4612,7 +4612,7 @@ func testRemoveMultipleObjectsIter() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -4625,18 +4625,18 @@ func testRemoveMultipleObjectsIter() {
 	// Multi remove of 1100 objects
 	nrObjects := 1100
 
-	objectsIter := func() iter.Seq[minio.ObjectInfo] {
-		return func(yield func(minio.ObjectInfo) bool) {
+	objectsIter := func() iter.Seq[openstor.ObjectInfo] {
+		return func(yield func(openstor.ObjectInfo) bool) {
 			// Upload objects and send them to objectsCh
 			for i := 0; i < nrObjects; i++ {
 				objectName := "sample" + strconv.Itoa(i) + ".txt"
 				info, err := c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), 1,
-					minio.PutObjectOptions{ContentType: "application/octet-stream"})
+					openstor.PutObjectOptions{ContentType: "application/octet-stream"})
 				if err != nil {
 					logError(testName, function, args, startTime, "", "PutObject failed", err)
 					continue
 				}
-				if !yield(minio.ObjectInfo{
+				if !yield(openstor.ObjectInfo{
 					Key:       info.Key,
 					VersionID: info.VersionID,
 				}) {
@@ -4647,7 +4647,7 @@ func testRemoveMultipleObjectsIter() {
 	}
 
 	// Call RemoveObjects API
-	results, err := c.RemoveObjectsWithIter(context.Background(), bucketName, objectsIter(), minio.RemoveObjectsOptions{})
+	results, err := c.RemoveObjectsWithIter(context.Background(), bucketName, objectsIter(), openstor.RemoveObjectsOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Unexpected error", err)
 		return
@@ -4684,7 +4684,7 @@ func testRemoveMultipleObjectsWithResult() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -4697,7 +4697,7 @@ func testRemoveMultipleObjectsWithResult() {
 	nrObjects := 10
 	nrLockedObjects := 5
 
-	objectsCh := make(chan minio.ObjectInfo)
+	objectsCh := make(chan openstor.ObjectInfo)
 
 	go func() {
 		defer close(objectsCh)
@@ -4705,7 +4705,7 @@ func testRemoveMultipleObjectsWithResult() {
 		for i := 0; i < nrObjects; i++ {
 			objectName := "sample" + strconv.Itoa(i) + ".txt"
 			info, err := c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), 1,
-				minio.PutObjectOptions{ContentType: "application/octet-stream"})
+				openstor.PutObjectOptions{ContentType: "application/octet-stream"})
 			if err != nil {
 				logError(testName, function, args, startTime, "", "PutObject failed", err)
 				return
@@ -4713,8 +4713,8 @@ func testRemoveMultipleObjectsWithResult() {
 			if i < nrLockedObjects {
 				// t := time.Date(2130, time.April, 25, 14, 0, 0, 0, time.UTC)
 				t := time.Now().Add(5 * time.Minute)
-				m := minio.RetentionMode(minio.Governance)
-				opts := minio.PutObjectRetentionOptions{
+				m := openstor.RetentionMode(openstor.Governance)
+				opts := openstor.PutObjectRetentionOptions{
 					GovernanceBypass: false,
 					RetainUntilDate:  &t,
 					Mode:             &m,
@@ -4727,7 +4727,7 @@ func testRemoveMultipleObjectsWithResult() {
 				}
 			}
 
-			objectsCh <- minio.ObjectInfo{
+			objectsCh <- openstor.ObjectInfo{
 				Key:       info.Key,
 				VersionID: info.VersionID,
 			}
@@ -4735,7 +4735,7 @@ func testRemoveMultipleObjectsWithResult() {
 	}()
 
 	// Call RemoveObjects API
-	resultCh := c.RemoveObjectsWithResult(context.Background(), bucketName, objectsCh, minio.RemoveObjectsOptions{})
+	resultCh := c.RemoveObjectsWithResult(context.Background(), bucketName, objectsCh, openstor.RemoveObjectsOptions{})
 
 	var foundNil, foundErr int
 
@@ -4805,7 +4805,7 @@ func testFPutObjectMultipart() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -4843,13 +4843,13 @@ func testFPutObjectMultipart() {
 	args["objectContentType"] = objectContentType
 
 	// Perform standard FPutObject with contentType provided (Expecting application/octet-stream)
-	_, err = c.FPutObject(context.Background(), bucketName, objectName, fileName, minio.PutObjectOptions{ContentType: objectContentType})
+	_, err = c.FPutObject(context.Background(), bucketName, objectName, fileName, openstor.PutObjectOptions{ContentType: objectContentType})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "FPutObject failed", err)
 		return
 	}
 
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -4899,7 +4899,7 @@ func testFPutObject() {
 	args["bucketName"] = bucketName
 	args["location"] = location
 	function = "MakeBucket(bucketName, location)"
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: location})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: location})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -4937,10 +4937,10 @@ func testFPutObject() {
 	objectName := bucketName + "FPutObject"
 	args["objectName"] = objectName + "-standard"
 	args["fileName"] = fName
-	args["opts"] = minio.PutObjectOptions{ContentType: "application/octet-stream"}
+	args["opts"] = openstor.PutObjectOptions{ContentType: "application/octet-stream"}
 
 	// Perform standard FPutObject with contentType provided (Expecting application/octet-stream)
-	ui, err := c.FPutObject(context.Background(), bucketName, objectName+"-standard", fName, minio.PutObjectOptions{ContentType: "application/octet-stream"})
+	ui, err := c.FPutObject(context.Background(), bucketName, objectName+"-standard", fName, openstor.PutObjectOptions{ContentType: "application/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "FPutObject failed", err)
 		return
@@ -4953,7 +4953,7 @@ func testFPutObject() {
 
 	// Perform FPutObject with no contentType provided (Expecting application/octet-stream)
 	args["objectName"] = objectName + "-Octet"
-	_, err = c.FPutObject(context.Background(), bucketName, objectName+"-Octet", fName, minio.PutObjectOptions{})
+	_, err = c.FPutObject(context.Background(), bucketName, objectName+"-Octet", fName, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "File close failed", err)
 		return
@@ -4980,8 +4980,8 @@ func testFPutObject() {
 
 	// Perform FPutObject with no contentType provided (Expecting application/x-gtar)
 	args["objectName"] = objectName + "-GTar"
-	args["opts"] = minio.PutObjectOptions{}
-	_, err = c.FPutObject(context.Background(), bucketName, objectName+"-GTar", fName+".gtar", minio.PutObjectOptions{})
+	args["opts"] = openstor.PutObjectOptions{}
+	_, err = c.FPutObject(context.Background(), bucketName, objectName+"-GTar", fName+".gtar", openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "FPutObject failed", err)
 		return
@@ -4990,7 +4990,7 @@ func testFPutObject() {
 	// Check headers
 	function = "StatObject(bucketName, objectName, opts)"
 	args["objectName"] = objectName + "-standard"
-	rStandard, err := c.StatObject(context.Background(), bucketName, objectName+"-standard", minio.StatObjectOptions{})
+	rStandard, err := c.StatObject(context.Background(), bucketName, objectName+"-standard", openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject failed", err)
 		return
@@ -5002,7 +5002,7 @@ func testFPutObject() {
 
 	function = "StatObject(bucketName, objectName, opts)"
 	args["objectName"] = objectName + "-Octet"
-	rOctet, err := c.StatObject(context.Background(), bucketName, objectName+"-Octet", minio.StatObjectOptions{})
+	rOctet, err := c.StatObject(context.Background(), bucketName, objectName+"-Octet", openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject failed", err)
 		return
@@ -5014,7 +5014,7 @@ func testFPutObject() {
 
 	function = "StatObject(bucketName, objectName, opts)"
 	args["objectName"] = objectName + "-GTar"
-	rGTar, err := c.StatObject(context.Background(), bucketName, objectName+"-GTar", minio.StatObjectOptions{})
+	rGTar, err := c.StatObject(context.Background(), bucketName, objectName+"-GTar", openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject failed", err)
 		return
@@ -5052,7 +5052,7 @@ func testFPutObjectContext() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -5093,7 +5093,7 @@ func testFPutObjectContext() {
 	defer cancel()
 
 	// Perform FPutObject with contentType provided (Expecting application/octet-stream)
-	_, err = c.FPutObject(ctx, bucketName, objectName+"-Shorttimeout", fName, minio.PutObjectOptions{ContentType: "application/octet-stream"})
+	_, err = c.FPutObject(ctx, bucketName, objectName+"-Shorttimeout", fName, openstor.PutObjectOptions{ContentType: "application/octet-stream"})
 	if err == nil {
 		logError(testName, function, args, startTime, "", "FPutObject should fail on short timeout", err)
 		return
@@ -5101,13 +5101,13 @@ func testFPutObjectContext() {
 	ctx, cancel = context.WithTimeout(context.Background(), 1*time.Hour)
 	defer cancel()
 	// Perform FPutObject with a long timeout. Expect the put object to succeed
-	_, err = c.FPutObject(ctx, bucketName, objectName+"-Longtimeout", fName, minio.PutObjectOptions{})
+	_, err = c.FPutObject(ctx, bucketName, objectName+"-Longtimeout", fName, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "FPutObject shouldn't fail on long timeout", err)
 		return
 	}
 
-	_, err = c.StatObject(context.Background(), bucketName, objectName+"-Longtimeout", minio.StatObjectOptions{})
+	_, err = c.StatObject(context.Background(), bucketName, objectName+"-Longtimeout", openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject failed", err)
 		return
@@ -5125,7 +5125,7 @@ func testFPutObjectContextV2() {
 	args := map[string]interface{}{
 		"bucketName": "",
 		"objectName": "",
-		"opts":       "minio.PutObjectOptions{ContentType:objectContentType}",
+		"opts":       "openstor.PutObjectOptions{ContentType:objectContentType}",
 	}
 
 	c, err := NewClient(ClientConfig{CredsV2: true})
@@ -5139,7 +5139,7 @@ func testFPutObjectContextV2() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -5182,7 +5182,7 @@ func testFPutObjectContextV2() {
 	defer cancel()
 
 	// Perform FPutObject with contentType provided (Expecting application/octet-stream)
-	_, err = c.FPutObject(ctx, bucketName, objectName+"-Shorttimeout", fName, minio.PutObjectOptions{ContentType: "application/octet-stream"})
+	_, err = c.FPutObject(ctx, bucketName, objectName+"-Shorttimeout", fName, openstor.PutObjectOptions{ContentType: "application/octet-stream"})
 	if err == nil {
 		logError(testName, function, args, startTime, "", "FPutObject should fail on short timeout", err)
 		return
@@ -5190,13 +5190,13 @@ func testFPutObjectContextV2() {
 	ctx, cancel = context.WithTimeout(context.Background(), 1*time.Hour)
 	defer cancel()
 	// Perform FPutObject with a long timeout. Expect the put object to succeed
-	_, err = c.FPutObject(ctx, bucketName, objectName+"-Longtimeout", fName, minio.PutObjectOptions{})
+	_, err = c.FPutObject(ctx, bucketName, objectName+"-Longtimeout", fName, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "FPutObject shouldn't fail on longer timeout", err)
 		return
 	}
 
-	_, err = c.StatObject(context.Background(), bucketName, objectName+"-Longtimeout", minio.StatObjectOptions{})
+	_, err = c.StatObject(context.Background(), bucketName, objectName+"-Longtimeout", openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject failed", err)
 		return
@@ -5228,7 +5228,7 @@ func testPutObjectContext() {
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 	args["bucketName"] = bucketName
 
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket call failed", err)
 		return
@@ -5245,9 +5245,9 @@ func testPutObjectContext() {
 	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Nanosecond)
 	cancel()
 	args["ctx"] = ctx
-	args["opts"] = minio.PutObjectOptions{ContentType: "binary/octet-stream"}
+	args["opts"] = openstor.PutObjectOptions{ContentType: "binary/octet-stream"}
 
-	_, err = c.PutObject(ctx, bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(ctx, bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err == nil {
 		logError(testName, function, args, startTime, "", "PutObject should fail on short timeout", err)
 		return
@@ -5259,7 +5259,7 @@ func testPutObjectContext() {
 	defer cancel()
 	reader = getDataReader("datafile-33-kB")
 	defer reader.Close()
-	_, err = c.PutObject(ctx, bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(ctx, bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject with long timeout failed", err)
 		return
@@ -5287,7 +5287,7 @@ func testGetObjectS3Zip() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -5332,14 +5332,14 @@ func testGetObjectS3Zip() {
 	buf := zipFile.Bytes()
 
 	// Save the data
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
 	// Read the data back
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -5362,12 +5362,12 @@ func testGetObjectS3Zip() {
 		logError(testName, function, args, startTime, "", "zip.NewReader failed", err)
 		return
 	}
-	lOpts := minio.ListObjectsOptions{}
+	lOpts := openstor.ListObjectsOptions{}
 	lOpts.Set("x-minio-extract", "true")
 	lOpts.Prefix = objectName + "/"
 	lOpts.Recursive = true
 	list := c.ListObjects(context.Background(), bucketName, lOpts)
-	listed := map[string]minio.ObjectInfo{}
+	listed := map[string]openstor.ObjectInfo{}
 	for item := range list {
 		if item.Err != nil {
 			break
@@ -5375,7 +5375,7 @@ func testGetObjectS3Zip() {
 		listed[item.Key] = item
 	}
 	if len(listed) == 0 {
-		// Assume we are running against non-minio.
+		// Assume we are running against non-openstor.
 		args["SKIPPED"] = true
 		logIgnored(testName, function, args, startTime, "s3zip does not appear to be present")
 		return
@@ -5397,12 +5397,12 @@ func testGetObjectS3Zip() {
 			return
 		}
 
-		opts := minio.GetObjectOptions{}
+		opts := openstor.GetObjectOptions{}
 		opts.Set("x-minio-extract", "true")
 		key := path.Join(objectName, file.Name)
 		r, err = c.GetObject(context.Background(), bucketName, key, opts)
 		if err != nil {
-			terr := minio.ToErrorResponse(err)
+			terr := openstor.ToErrorResponse(err)
 			if terr.StatusCode != http.StatusNotFound {
 				logError(testName, function, args, startTime, "", "GetObject failed", err)
 			}
@@ -5456,7 +5456,7 @@ func testGetObjectReadSeekFunctional() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -5485,14 +5485,14 @@ func testGetObjectReadSeekFunctional() {
 	}
 
 	// Save the data
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
 	// Read the data back
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -5638,7 +5638,7 @@ func testGetObjectReadAtFunctional() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -5661,14 +5661,14 @@ func testGetObjectReadAtFunctional() {
 	}
 
 	// Save the data
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
 	// read the data back
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
@@ -5837,7 +5837,7 @@ func testGetObjectWithRange() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -5860,17 +5860,17 @@ func testGetObjectWithRange() {
 	}
 
 	// Save the data
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
-	var r *minio.Object
+	var r *openstor.Object
 	testIndex := 0
 	baseSize := 0
 	New := func() {
-		opts := minio.GetObjectOptions{}
+		opts := openstor.GetObjectOptions{}
 		switch testIndex {
 		case 0:
 			baseSize = bufSize
@@ -6059,7 +6059,7 @@ func testGetObjectReadAtWhenEOFWasReached() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -6082,14 +6082,14 @@ func testGetObjectReadAtWhenEOFWasReached() {
 	}
 
 	// Save the data
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
 	// read the data back
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
@@ -6163,7 +6163,7 @@ func testPresignedPostPolicy() {
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 
 	// Make a new bucket in 'us-east-1' (source bucket).
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -6186,7 +6186,7 @@ func testPresignedPostPolicy() {
 		return
 	}
 
-	policy := minio.NewPostPolicy()
+	policy := openstor.NewPostPolicy()
 	policy.SetBucket(bucketName)
 	policy.SetKey(objectName)
 	policy.SetExpires(time.Now().UTC().AddDate(0, 0, 10)) // expires in 10 days
@@ -6196,7 +6196,7 @@ func testPresignedPostPolicy() {
 	policy.SetContentEncoding("gzip")
 
 	// Add CRC32C
-	checksum := minio.ChecksumCRC32C.ChecksumBytes(buf)
+	checksum := openstor.ChecksumCRC32C.ChecksumBytes(buf)
 	err = policy.SetChecksum(checksum)
 	if err != nil {
 		logError(testName, function, args, startTime, "", "SetChecksum failed", err)
@@ -6316,7 +6316,7 @@ func testPresignedPostPolicy() {
 	}
 
 	// Ensure that when we subsequently GetObject, the checksum is returned
-	gopts := minio.GetObjectOptions{Checksum: true}
+	gopts := openstor.GetObjectOptions{Checksum: true}
 	r, err := c.GetObject(context.Background(), bucketName, objectName, gopts)
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
@@ -6355,7 +6355,7 @@ func testPresignedPostPolicyWrongFile() {
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 
 	// Make a new bucket in 'us-east-1' (source bucket).
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -6368,7 +6368,7 @@ func testPresignedPostPolicyWrongFile() {
 	metadataKey := randString(60, rand.NewSource(time.Now().UnixNano()), "user")
 	metadataValue := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 
-	policy := minio.NewPostPolicy()
+	policy := openstor.NewPostPolicy()
 	policy.SetBucket(bucketName)
 	policy.SetKey(objectName)
 	policy.SetExpires(time.Now().UTC().AddDate(0, 0, 10)) // expires in 10 days
@@ -6377,7 +6377,7 @@ func testPresignedPostPolicyWrongFile() {
 	policy.SetUserMetadata(metadataKey, metadataValue)
 
 	// Add CRC32C of some data that the policy will explicitly allow.
-	checksum := minio.ChecksumCRC32C.ChecksumBytes([]byte{0x01, 0x02, 0x03})
+	checksum := openstor.ChecksumCRC32C.ChecksumBytes([]byte{0x01, 0x02, 0x03})
 	err = policy.SetChecksum(checksum)
 	if err != nil {
 		logError(testName, function, args, startTime, "", "SetChecksum failed", err)
@@ -6419,7 +6419,7 @@ func testPresignedPostPolicyWrongFile() {
 		logError(testName, function, args, startTime, "", "ReadAll failed", err)
 		return
 	}
-	otherChecksum := minio.ChecksumCRC32C.ChecksumBytes(buf10k)
+	otherChecksum := openstor.ChecksumCRC32C.ChecksumBytes(buf10k)
 
 	var formBuf bytes.Buffer
 	writer := multipart.NewWriter(&formBuf)
@@ -6513,7 +6513,7 @@ func testPresignedPostPolicyEmptyFileName() {
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 
 	// Make a new bucket in 'us-east-1' (source bucket).
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -6536,7 +6536,7 @@ func testPresignedPostPolicyEmptyFileName() {
 		return
 	}
 
-	policy := minio.NewPostPolicy()
+	policy := openstor.NewPostPolicy()
 	policy.SetBucket(bucketName)
 	policy.SetKey(objectName)
 	policy.SetExpires(time.Now().UTC().AddDate(0, 0, 10)) // expires in 10 days
@@ -6546,7 +6546,7 @@ func testPresignedPostPolicyEmptyFileName() {
 	policy.SetContentEncoding("gzip")
 
 	// Add CRC32C
-	checksum := minio.ChecksumCRC32C.ChecksumBytes(buf)
+	checksum := openstor.ChecksumCRC32C.ChecksumBytes(buf)
 	err = policy.SetChecksum(checksum)
 	if err != nil {
 		logError(testName, function, args, startTime, "", "SetChecksum failed", err)
@@ -6666,7 +6666,7 @@ func testCopyObject() {
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 
 	// Make a new bucket in 'us-east-1' (source bucket).
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -6675,7 +6675,7 @@ func testCopyObject() {
 	defer cleanupBucket(bucketName, c)
 
 	// Make a new bucket in 'us-east-1' (destination bucket).
-	err = c.MakeBucket(context.Background(), bucketName+"-copy", minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName+"-copy", openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -6688,13 +6688,13 @@ func testCopyObject() {
 
 	// Save the data
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -6707,7 +6707,7 @@ func testCopyObject() {
 	}
 
 	// Copy Source
-	src := minio.CopySrcOptions{
+	src := openstor.CopySrcOptions{
 		Bucket: bucketName,
 		Object: objectName,
 		// Set copy conditions.
@@ -6716,7 +6716,7 @@ func testCopyObject() {
 	}
 	args["src"] = src
 
-	dst := minio.CopyDestOptions{
+	dst := openstor.CopyDestOptions{
 		Bucket: bucketName + "-copy",
 		Object: objectName + "-copy",
 	}
@@ -6728,14 +6728,14 @@ func testCopyObject() {
 	}
 
 	// Source object
-	r, err = c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err = c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
 	}
 
 	// Destination object
-	readerCopy, err := c.GetObject(context.Background(), bucketName+"-copy", objectName+"-copy", minio.GetObjectOptions{})
+	readerCopy, err := c.GetObject(context.Background(), bucketName+"-copy", objectName+"-copy", openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -6770,7 +6770,7 @@ func testCopyObject() {
 	readerCopy.Close()
 
 	// CopyObject again but with wrong conditions
-	src = minio.CopySrcOptions{
+	src = openstor.CopySrcOptions{
 		Bucket:               bucketName,
 		Object:               objectName,
 		MatchUnmodifiedSince: time.Date(2014, time.April, 0, 0, 0, 0, 0, time.UTC),
@@ -6784,12 +6784,12 @@ func testCopyObject() {
 		return
 	}
 
-	src = minio.CopySrcOptions{
+	src = openstor.CopySrcOptions{
 		Bucket: bucketName,
 		Object: objectName,
 	}
 
-	dst = minio.CopyDestOptions{
+	dst = openstor.CopyDestOptions{
 		Bucket:          bucketName,
 		Object:          objectName,
 		ReplaceMetadata: true,
@@ -6806,13 +6806,13 @@ func testCopyObject() {
 		return
 	}
 
-	oi, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{})
+	oi, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject failed", err)
 		return
 	}
 
-	stOpts := minio.StatObjectOptions{}
+	stOpts := openstor.StatObjectOptions{}
 	stOpts.SetMatchETag(oi.ETag)
 	objInfo, err = c.StatObject(context.Background(), bucketName, objectName, stOpts)
 	if err != nil {
@@ -6847,7 +6847,7 @@ func testSSECEncryptedGetObjectReadSeekFunctional() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -6876,7 +6876,7 @@ func testSSECEncryptedGetObjectReadSeekFunctional() {
 	}
 
 	// Save the data
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{
 		ContentType:          "binary/octet-stream",
 		ServerSideEncryption: encrypt.DefaultPBKDF([]byte("correct horse battery staple"), []byte(bucketName+objectName)),
 	})
@@ -6886,7 +6886,7 @@ func testSSECEncryptedGetObjectReadSeekFunctional() {
 	}
 
 	// Read the data back
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{
 		ServerSideEncryption: encrypt.DefaultPBKDF([]byte("correct horse battery staple"), []byte(bucketName+objectName)),
 	})
 	if err != nil {
@@ -7042,7 +7042,7 @@ func testSSES3EncryptedGetObjectReadSeekFunctional() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -7071,7 +7071,7 @@ func testSSES3EncryptedGetObjectReadSeekFunctional() {
 	}
 
 	// Save the data
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{
 		ContentType:          "binary/octet-stream",
 		ServerSideEncryption: encrypt.NewSSE(),
 	})
@@ -7081,7 +7081,7 @@ func testSSES3EncryptedGetObjectReadSeekFunctional() {
 	}
 
 	// Read the data back
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -7235,7 +7235,7 @@ func testSSECEncryptedGetObjectReadAtFunctional() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -7258,7 +7258,7 @@ func testSSECEncryptedGetObjectReadAtFunctional() {
 	}
 
 	// Save the data
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{
 		ContentType:          "binary/octet-stream",
 		ServerSideEncryption: encrypt.DefaultPBKDF([]byte("correct horse battery staple"), []byte(bucketName+objectName)),
 	})
@@ -7268,7 +7268,7 @@ func testSSECEncryptedGetObjectReadAtFunctional() {
 	}
 
 	// read the data back
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{
 		ServerSideEncryption: encrypt.DefaultPBKDF([]byte("correct horse battery staple"), []byte(bucketName+objectName)),
 	})
 	if err != nil {
@@ -7404,7 +7404,7 @@ func testSSES3EncryptedGetObjectReadAtFunctional() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -7427,7 +7427,7 @@ func testSSES3EncryptedGetObjectReadAtFunctional() {
 	}
 
 	// Save the data
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{
 		ContentType:          "binary/octet-stream",
 		ServerSideEncryption: encrypt.NewSSE(),
 	})
@@ -7437,7 +7437,7 @@ func testSSES3EncryptedGetObjectReadAtFunctional() {
 	}
 
 	// read the data back
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
@@ -7575,7 +7575,7 @@ func testSSECEncryptionPutGet() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -7610,14 +7610,14 @@ func testSSECEncryptionPutGet() {
 		args["sse"] = sse
 
 		// Put encrypted data
-		_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(testCase.buf), int64(len(testCase.buf)), minio.PutObjectOptions{ServerSideEncryption: sse})
+		_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(testCase.buf), int64(len(testCase.buf)), openstor.PutObjectOptions{ServerSideEncryption: sse})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "PutEncryptedObject failed", err)
 			return
 		}
 
 		// Read the data back
-		r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{ServerSideEncryption: sse})
+		r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{ServerSideEncryption: sse})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "GetEncryptedObject failed", err)
 			return
@@ -7671,7 +7671,7 @@ func testSSECEncryptionFPut() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -7723,13 +7723,13 @@ func testSSECEncryptionFPut() {
 		}
 		file.Close()
 		// Put encrypted data
-		if _, err = c.FPutObject(context.Background(), bucketName, objectName, fileName, minio.PutObjectOptions{ServerSideEncryption: sse}); err != nil {
+		if _, err = c.FPutObject(context.Background(), bucketName, objectName, fileName, openstor.PutObjectOptions{ServerSideEncryption: sse}); err != nil {
 			logError(testName, function, args, startTime, "", "FPutEncryptedObject failed", err)
 			return
 		}
 
 		// Read the data back
-		r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{ServerSideEncryption: sse})
+		r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{ServerSideEncryption: sse})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "GetEncryptedObject failed", err)
 			return
@@ -7780,7 +7780,7 @@ func testSSES3EncryptionPutGet() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -7813,14 +7813,14 @@ func testSSES3EncryptionPutGet() {
 		args["sse"] = sse
 
 		// Put encrypted data
-		_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(testCase.buf), int64(len(testCase.buf)), minio.PutObjectOptions{ServerSideEncryption: sse})
+		_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(testCase.buf), int64(len(testCase.buf)), openstor.PutObjectOptions{ServerSideEncryption: sse})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "PutEncryptedObject failed", err)
 			return
 		}
 
 		// Read the data back without any encryption headers
-		r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+		r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "GetEncryptedObject failed", err)
 			return
@@ -7874,7 +7874,7 @@ func testSSES3EncryptionFPut() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -7925,13 +7925,13 @@ func testSSES3EncryptionFPut() {
 		}
 		file.Close()
 		// Put encrypted data
-		if _, err = c.FPutObject(context.Background(), bucketName, objectName, fileName, minio.PutObjectOptions{ServerSideEncryption: sse}); err != nil {
+		if _, err = c.FPutObject(context.Background(), bucketName, objectName, fileName, openstor.PutObjectOptions{ServerSideEncryption: sse}); err != nil {
 			logError(testName, function, args, startTime, "", "FPutEncryptedObject failed", err)
 			return
 		}
 
 		// Read the data back
-		r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+		r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "GetEncryptedObject failed", err)
 			return
@@ -8071,7 +8071,7 @@ func testFunctional() {
 	function = "MakeBucket(bucketName, region)"
 	functionAll = "MakeBucket(bucketName, region)"
 	args["bucketName"] = bucketName
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 
 	defer cleanupBucket(bucketName, c)
 	if err != nil {
@@ -8252,7 +8252,7 @@ func testFunctional() {
 		"contentType": "",
 	}
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
@@ -8264,7 +8264,7 @@ func testFunctional() {
 		"contentType": "binary/octet-stream",
 	}
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName+"-nolength", bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName+"-nolength", bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
@@ -8285,7 +8285,7 @@ func testFunctional() {
 		"isRecursive": isRecursive,
 	}
 
-	for obj := range c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{UseV1: true, Prefix: objectName, Recursive: true}) {
+	for obj := range c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{UseV1: true, Prefix: objectName, Recursive: true}) {
 		if obj.Key == objectName {
 			objFound = true
 			break
@@ -8306,7 +8306,7 @@ func testFunctional() {
 		"isRecursive": isRecursive,
 	}
 
-	for obj := range c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{Prefix: objectName, Recursive: isRecursive}) {
+	for obj := range c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{Prefix: objectName, Recursive: isRecursive}) {
 		if obj.Key == objectName {
 			objFound = true
 			break
@@ -8344,7 +8344,7 @@ func testFunctional() {
 		"bucketName": bucketName,
 		"objectName": objectName,
 	}
-	newReader, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	newReader, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -8369,7 +8369,7 @@ func testFunctional() {
 		"objectName": objectName,
 		"fileName":   fileName + "-f",
 	}
-	err = c.FGetObject(context.Background(), bucketName, objectName, fileName+"-f", minio.GetObjectOptions{})
+	err = c.FGetObject(context.Background(), bucketName, objectName, fileName+"-f", openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "FGetObject failed", err)
 		return
@@ -8576,7 +8576,7 @@ func testFunctional() {
 		return
 	}
 
-	newReader, err = c.GetObject(context.Background(), bucketName, objectName+"-presigned", minio.GetObjectOptions{})
+	newReader, err = c.GetObject(context.Background(), bucketName, objectName+"-presigned", openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject after PresignedPutObject failed", err)
 		return
@@ -8632,7 +8632,7 @@ func testFunctional() {
 		"bucketName": bucketName,
 		"objectName": objectName + "-presign-custom",
 	}
-	newReader, err = c.GetObject(context.Background(), bucketName, objectName+"-presign-custom", minio.GetObjectOptions{})
+	newReader, err = c.GetObject(context.Background(), bucketName, objectName+"-presign-custom", openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject of uploaded custom-presigned object failed", err)
 		return
@@ -8656,34 +8656,34 @@ func testFunctional() {
 		"bucketName": bucketName,
 		"objectName": objectName,
 	}
-	err = c.RemoveObject(context.Background(), bucketName, objectName, minio.RemoveObjectOptions{})
+	err = c.RemoveObject(context.Background(), bucketName, objectName, openstor.RemoveObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "RemoveObject failed", err)
 		return
 	}
 	args["objectName"] = objectName + "-f"
-	err = c.RemoveObject(context.Background(), bucketName, objectName+"-f", minio.RemoveObjectOptions{})
+	err = c.RemoveObject(context.Background(), bucketName, objectName+"-f", openstor.RemoveObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "RemoveObject failed", err)
 		return
 	}
 
 	args["objectName"] = objectName + "-nolength"
-	err = c.RemoveObject(context.Background(), bucketName, objectName+"-nolength", minio.RemoveObjectOptions{})
+	err = c.RemoveObject(context.Background(), bucketName, objectName+"-nolength", openstor.RemoveObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "RemoveObject failed", err)
 		return
 	}
 
 	args["objectName"] = objectName + "-presigned"
-	err = c.RemoveObject(context.Background(), bucketName, objectName+"-presigned", minio.RemoveObjectOptions{})
+	err = c.RemoveObject(context.Background(), bucketName, objectName+"-presigned", openstor.RemoveObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "RemoveObject failed", err)
 		return
 	}
 
 	args["objectName"] = objectName + "-presign-custom"
-	err = c.RemoveObject(context.Background(), bucketName, objectName+"-presign-custom", minio.RemoveObjectOptions{})
+	err = c.RemoveObject(context.Background(), bucketName, objectName+"-presign-custom", openstor.RemoveObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "RemoveObject failed", err)
 		return
@@ -8733,7 +8733,7 @@ func testGetObjectModified() {
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 	args["bucketName"] = bucketName
 
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -8745,15 +8745,15 @@ func testGetObjectModified() {
 	objectName := "myobject"
 	args["objectName"] = objectName
 	content := "helloworld"
-	_, err = c.PutObject(context.Background(), bucketName, objectName, strings.NewReader(content), int64(len(content)), minio.PutObjectOptions{ContentType: "application/text"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, strings.NewReader(content), int64(len(content)), openstor.PutObjectOptions{ContentType: "application/text"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Failed to upload "+objectName+", to bucket "+bucketName, err)
 		return
 	}
 
-	defer c.RemoveObject(context.Background(), bucketName, objectName, minio.RemoveObjectOptions{})
+	defer c.RemoveObject(context.Background(), bucketName, objectName, openstor.RemoveObjectOptions{})
 
-	reader, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	reader, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Failed to GetObject "+objectName+", from bucket "+bucketName, err)
 		return
@@ -8770,7 +8770,7 @@ func testGetObjectModified() {
 
 	// Upload different contents to the same object while object is being read.
 	newContent := "goodbyeworld"
-	_, err = c.PutObject(context.Background(), bucketName, objectName, strings.NewReader(newContent), int64(len(newContent)), minio.PutObjectOptions{ContentType: "application/text"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, strings.NewReader(newContent), int64(len(newContent)), openstor.PutObjectOptions{ContentType: "application/text"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Failed to upload "+objectName+", to bucket "+bucketName, err)
 		return
@@ -8817,7 +8817,7 @@ func testPutObjectUploadSeekedObject() {
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 	args["bucketName"] = bucketName
 
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -8862,14 +8862,14 @@ func testPutObjectUploadSeekedObject() {
 		return
 	}
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, tempfile, int64(length-offset), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, tempfile, int64(length-offset), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 	tempfile.Close()
 
-	obj, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	obj, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -8886,12 +8886,12 @@ func testPutObjectUploadSeekedObject() {
 		return
 	}
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName+"getobject", obj, int64(length-offset), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName+"getobject", obj, int64(length-offset), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
-	st, err := c.StatObject(context.Background(), bucketName, objectName+"getobject", minio.StatObjectOptions{})
+	st, err := c.StatObject(context.Background(), bucketName, objectName+"getobject", openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject failed", err)
 		return
@@ -8928,20 +8928,20 @@ func testMakeBucketErrorV2() {
 	args["region"] = region
 
 	// Make a new bucket in 'eu-west-1'.
-	if err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: region}); err != nil {
+	if err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: region}); err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
 	}
 
 	defer cleanupBucket(bucketName, c)
 
-	if err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: region}); err == nil {
+	if err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: region}); err == nil {
 		logError(testName, function, args, startTime, "", "MakeBucket did not fail for existing bucket name", err)
 		return
 	}
 	// Verify valid error response from server.
-	if minio.ToErrorResponse(err).Code != minio.BucketAlreadyExists &&
-		minio.ToErrorResponse(err).Code != minio.BucketAlreadyOwnedByYou {
+	if openstor.ToErrorResponse(err).Code != openstor.BucketAlreadyExists &&
+		openstor.ToErrorResponse(err).Code != openstor.BucketAlreadyOwnedByYou {
 		logError(testName, function, args, startTime, "", "Invalid error returned by server", err)
 		return
 	}
@@ -8971,7 +8971,7 @@ func testGetObjectClosedTwiceV2() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -8988,14 +8988,14 @@ func testGetObjectClosedTwiceV2() {
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 	args["objectName"] = objectName
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
 	// Read the data back
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -9047,7 +9047,7 @@ func testFPutObjectV2() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -9086,7 +9086,7 @@ func testFPutObjectV2() {
 	args["fileName"] = file.Name()
 
 	// Perform standard FPutObject with contentType provided (Expecting application/octet-stream)
-	_, err = c.FPutObject(context.Background(), bucketName, objectName+"-standard", file.Name(), minio.PutObjectOptions{ContentType: "application/octet-stream"})
+	_, err = c.FPutObject(context.Background(), bucketName, objectName+"-standard", file.Name(), openstor.PutObjectOptions{ContentType: "application/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "FPutObject failed", err)
 		return
@@ -9096,7 +9096,7 @@ func testFPutObjectV2() {
 	args["objectName"] = objectName + "-Octet"
 	args["contentType"] = ""
 
-	_, err = c.FPutObject(context.Background(), bucketName, objectName+"-Octet", file.Name(), minio.PutObjectOptions{})
+	_, err = c.FPutObject(context.Background(), bucketName, objectName+"-Octet", file.Name(), openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "FPutObject failed", err)
 		return
@@ -9115,14 +9115,14 @@ func testFPutObjectV2() {
 	args["contentType"] = ""
 	args["fileName"] = fileName + ".gtar"
 
-	_, err = c.FPutObject(context.Background(), bucketName, objectName+"-GTar", fileName+".gtar", minio.PutObjectOptions{})
+	_, err = c.FPutObject(context.Background(), bucketName, objectName+"-GTar", fileName+".gtar", openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "FPutObject failed", err)
 		return
 	}
 
 	// Check headers and sizes
-	rStandard, err := c.StatObject(context.Background(), bucketName, objectName+"-standard", minio.StatObjectOptions{})
+	rStandard, err := c.StatObject(context.Background(), bucketName, objectName+"-standard", openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject failed", err)
 		return
@@ -9138,7 +9138,7 @@ func testFPutObjectV2() {
 		return
 	}
 
-	rOctet, err := c.StatObject(context.Background(), bucketName, objectName+"-Octet", minio.StatObjectOptions{})
+	rOctet, err := c.StatObject(context.Background(), bucketName, objectName+"-Octet", openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject failed", err)
 		return
@@ -9153,7 +9153,7 @@ func testFPutObjectV2() {
 		return
 	}
 
-	rGTar, err := c.StatObject(context.Background(), bucketName, objectName+"-GTar", minio.StatObjectOptions{})
+	rGTar, err := c.StatObject(context.Background(), bucketName, objectName+"-GTar", openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject failed", err)
 		return
@@ -9193,7 +9193,7 @@ func testMakeBucketRegionsV2() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket in 'eu-central-1'.
-	if err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "eu-west-1"}); err != nil {
+	if err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "eu-west-1"}); err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
 	}
@@ -9206,7 +9206,7 @@ func testMakeBucketRegionsV2() {
 	// Make a new bucket with '.' in its name, in 'us-west-2'. This
 	// request is internally staged into a path style instead of
 	// virtual host style.
-	if err = c.MakeBucket(context.Background(), bucketName+".withperiod", minio.MakeBucketOptions{Region: "us-west-2"}); err != nil {
+	if err = c.MakeBucket(context.Background(), bucketName+".withperiod", openstor.MakeBucketOptions{Region: "us-west-2"}); err != nil {
 		args["bucketName"] = bucketName + ".withperiod"
 		args["region"] = "us-west-2"
 		logError(testName, function, args, startTime, "", "MakeBucket test with a bucket name with period, '.', failed", err)
@@ -9241,7 +9241,7 @@ func testGetObjectReadSeekFunctionalV2() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -9264,14 +9264,14 @@ func testGetObjectReadSeekFunctionalV2() {
 	}
 
 	// Save the data.
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
 	// Read the data back
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -9413,7 +9413,7 @@ func testGetObjectReadAtFunctionalV2() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -9436,14 +9436,14 @@ func testGetObjectReadAtFunctionalV2() {
 	}
 
 	// Save the data
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
 	// Read the data back
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -9559,7 +9559,7 @@ func testCopyObjectV2() {
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 
 	// Make a new bucket in 'us-east-1' (source bucket).
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -9567,7 +9567,7 @@ func testCopyObjectV2() {
 	defer cleanupBucket(bucketName, c)
 
 	// Make a new bucket in 'us-east-1' (destination bucket).
-	err = c.MakeBucket(context.Background(), bucketName+"-copy", minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName+"-copy", openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -9581,13 +9581,13 @@ func testCopyObjectV2() {
 
 	// Save the data
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -9601,7 +9601,7 @@ func testCopyObjectV2() {
 	r.Close()
 
 	// Copy Source
-	src := minio.CopySrcOptions{
+	src := openstor.CopySrcOptions{
 		Bucket:             bucketName,
 		Object:             objectName,
 		MatchModifiedSince: time.Date(2014, time.April, 0, 0, 0, 0, 0, time.UTC),
@@ -9610,7 +9610,7 @@ func testCopyObjectV2() {
 	args["source"] = src
 
 	// Set copy conditions.
-	dst := minio.CopyDestOptions{
+	dst := openstor.CopyDestOptions{
 		Bucket: bucketName + "-copy",
 		Object: objectName + "-copy",
 	}
@@ -9624,13 +9624,13 @@ func testCopyObjectV2() {
 	}
 
 	// Source object
-	r, err = c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err = c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
 	}
 	// Destination object
-	readerCopy, err := c.GetObject(context.Background(), bucketName+"-copy", objectName+"-copy", minio.GetObjectOptions{})
+	readerCopy, err := c.GetObject(context.Background(), bucketName+"-copy", objectName+"-copy", openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -9657,7 +9657,7 @@ func testCopyObjectV2() {
 	readerCopy.Close()
 
 	// CopyObject again but with wrong conditions
-	src = minio.CopySrcOptions{
+	src = openstor.CopySrcOptions{
 		Bucket:               bucketName,
 		Object:               objectName,
 		MatchUnmodifiedSince: time.Date(2014, time.April, 0, 0, 0, 0, 0, time.UTC),
@@ -9692,7 +9692,7 @@ func testCopyObjectWithChecksums() {
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 
 	// Make a new bucket in 'us-east-1' (source bucket).
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -9700,7 +9700,7 @@ func testCopyObjectWithChecksums() {
 	defer cleanupBucket(bucketName, c)
 
 	// Make a new bucket in 'us-east-1' (destination bucket).
-	err = c.MakeBucket(context.Background(), bucketName+"-copy", minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName+"-copy", openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -9715,13 +9715,13 @@ func testCopyObjectWithChecksums() {
 	// PutObject to upload the object to the bucket, this object will have a Crc64NVME checksum applied
 	// by default since nothing was explicitly specified.
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 	// GetObject to obtain the eTag
-	r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -9734,7 +9734,7 @@ func testCopyObjectWithChecksums() {
 	r.Close()
 
 	// Copy source options
-	src := minio.CopySrcOptions{
+	src := openstor.CopySrcOptions{
 		Bucket:             bucketName,
 		Object:             objectName,
 		MatchModifiedSince: time.Date(2014, time.April, 0, 0, 0, 0, 0, time.UTC),
@@ -9742,17 +9742,17 @@ func testCopyObjectWithChecksums() {
 	}
 
 	tests := []struct {
-		csType minio.ChecksumType
+		csType openstor.ChecksumType
 		cs     wantChecksums
 	}{
-		{csType: minio.ChecksumCRC64NVME, cs: wantChecksums{minio.ChecksumCRC64NVME: "iRtfQH3xflQ="}},
-		{csType: minio.ChecksumCRC32C, cs: wantChecksums{minio.ChecksumCRC32C: "aHnJMw=="}},
-		{csType: minio.ChecksumCRC32, cs: wantChecksums{minio.ChecksumCRC32: "tIZ8hA=="}},
-		{csType: minio.ChecksumSHA1, cs: wantChecksums{minio.ChecksumSHA1: "6YIIbcWH1iLaCFqs5vwq5Rwvm+o="}},
-		{csType: minio.ChecksumSHA256, cs: wantChecksums{minio.ChecksumSHA256: "GKeJTopbMGPs3h4fAw4oe0R2QnnmFVJeIWkqCkp28Yo="}},
+		{csType: openstor.ChecksumCRC64NVME, cs: wantChecksums{openstor.ChecksumCRC64NVME: "iRtfQH3xflQ="}},
+		{csType: openstor.ChecksumCRC32C, cs: wantChecksums{openstor.ChecksumCRC32C: "aHnJMw=="}},
+		{csType: openstor.ChecksumCRC32, cs: wantChecksums{openstor.ChecksumCRC32: "tIZ8hA=="}},
+		{csType: openstor.ChecksumSHA1, cs: wantChecksums{openstor.ChecksumSHA1: "6YIIbcWH1iLaCFqs5vwq5Rwvm+o="}},
+		{csType: openstor.ChecksumSHA256, cs: wantChecksums{openstor.ChecksumSHA256: "GKeJTopbMGPs3h4fAw4oe0R2QnnmFVJeIWkqCkp28Yo="}},
 		// In S3, all copied objects without checksums and specified destination checksum algorithms
 		// automatically gain a CRC-64NVME checksum algorithm. Use ChecksumNone for this case.
-		{csType: minio.ChecksumNone, cs: wantChecksums{minio.ChecksumCRC64NVME: "iRtfQH3xflQ="}},
+		{csType: openstor.ChecksumNone, cs: wantChecksums{openstor.ChecksumCRC64NVME: "iRtfQH3xflQ="}},
 	}
 
 	for _, test := range tests {
@@ -9764,12 +9764,12 @@ func testCopyObjectWithChecksums() {
 		// Copy destination options
 		bucketCopyName := bucketName + "-copy"
 		objectCopyName := objectName + "-copy-" + test.csType.String()
-		dst := minio.CopyDestOptions{
+		dst := openstor.CopyDestOptions{
 			Bucket:          bucketCopyName,
 			Object:          objectCopyName,
 			ReplaceMetadata: true,
 		}
-		if test.csType != minio.ChecksumNone {
+		if test.csType != openstor.ChecksumNone {
 			// Request the server-side checksum on the copy.
 			// ChecksumNone is a flag to leave off the header
 			dst.ChecksumType = test.csType
@@ -9786,7 +9786,7 @@ func testCopyObjectWithChecksums() {
 
 		// Checksum verification
 		args["section"] = "HeadObject"
-		st, err := c.StatObject(context.Background(), bucketCopyName, objectCopyName, minio.StatObjectOptions{Checksum: true})
+		st, err := c.StatObject(context.Background(), bucketCopyName, objectCopyName, openstor.StatObjectOptions{Checksum: true})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "StatObject failed", err)
 			return
@@ -9822,7 +9822,7 @@ func testReplaceObjectWithChecksums() {
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 
 	// Make a new bucket in 'us-east-1' (source bucket).
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -9830,17 +9830,17 @@ func testReplaceObjectWithChecksums() {
 	defer cleanupBucket(bucketName, c)
 
 	tests := []struct {
-		csType minio.ChecksumType
+		csType openstor.ChecksumType
 		cs     wantChecksums
 	}{
-		{csType: minio.ChecksumCRC64NVME, cs: wantChecksums{minio.ChecksumCRC64NVME: "iRtfQH3xflQ="}},
-		{csType: minio.ChecksumCRC32C, cs: wantChecksums{minio.ChecksumCRC32C: "aHnJMw=="}},
-		{csType: minio.ChecksumCRC32, cs: wantChecksums{minio.ChecksumCRC32: "tIZ8hA=="}},
-		{csType: minio.ChecksumSHA1, cs: wantChecksums{minio.ChecksumSHA1: "6YIIbcWH1iLaCFqs5vwq5Rwvm+o="}},
-		{csType: minio.ChecksumSHA256, cs: wantChecksums{minio.ChecksumSHA256: "GKeJTopbMGPs3h4fAw4oe0R2QnnmFVJeIWkqCkp28Yo="}},
+		{csType: openstor.ChecksumCRC64NVME, cs: wantChecksums{openstor.ChecksumCRC64NVME: "iRtfQH3xflQ="}},
+		{csType: openstor.ChecksumCRC32C, cs: wantChecksums{openstor.ChecksumCRC32C: "aHnJMw=="}},
+		{csType: openstor.ChecksumCRC32, cs: wantChecksums{openstor.ChecksumCRC32: "tIZ8hA=="}},
+		{csType: openstor.ChecksumSHA1, cs: wantChecksums{openstor.ChecksumSHA1: "6YIIbcWH1iLaCFqs5vwq5Rwvm+o="}},
+		{csType: openstor.ChecksumSHA256, cs: wantChecksums{openstor.ChecksumSHA256: "GKeJTopbMGPs3h4fAw4oe0R2QnnmFVJeIWkqCkp28Yo="}},
 		// In S3, all copied objects without checksums and specified destination checksum algorithms
 		// automatically gain a CRC-64NVME checksum algorithm. Use ChecksumNone for this case.
-		{csType: minio.ChecksumNone, cs: wantChecksums{minio.ChecksumCRC64NVME: "iRtfQH3xflQ="}},
+		{csType: openstor.ChecksumNone, cs: wantChecksums{openstor.ChecksumCRC64NVME: "iRtfQH3xflQ="}},
 	}
 
 	for _, test := range tests {
@@ -9855,13 +9855,13 @@ func testReplaceObjectWithChecksums() {
 
 		// PutObject to upload the object to the bucket
 		objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
-		_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+		_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "PutObject failed", err)
 			return
 		}
 		// GetObject to obtain the eTag
-		r, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+		r, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "GetObject failed", err)
 			return
@@ -9874,7 +9874,7 @@ func testReplaceObjectWithChecksums() {
 		r.Close()
 
 		// Copy source options
-		src := minio.CopySrcOptions{
+		src := openstor.CopySrcOptions{
 			Bucket:             bucketName,
 			Object:             objectName,
 			MatchModifiedSince: time.Date(2014, time.April, 0, 0, 0, 0, 0, time.UTC),
@@ -9882,7 +9882,7 @@ func testReplaceObjectWithChecksums() {
 		}
 
 		// Copy destination options, overwrite the existing object
-		dst := minio.CopyDestOptions{
+		dst := openstor.CopyDestOptions{
 			Bucket: bucketName,
 			Object: objectName,
 			// S3 requires that we send some new metadata otherwise it complains that the
@@ -9892,7 +9892,7 @@ func testReplaceObjectWithChecksums() {
 			},
 			ReplaceMetadata: true,
 		}
-		if test.csType != minio.ChecksumNone {
+		if test.csType != openstor.ChecksumNone {
 			// Request the server-side checksum on the copy.
 			// ChecksumNone is a flag to leave off the header
 			dst.ChecksumType = test.csType
@@ -9909,7 +9909,7 @@ func testReplaceObjectWithChecksums() {
 
 		// Checksum verification
 		args["section"] = "HeadObject"
-		st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{Checksum: true})
+		st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{Checksum: true})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "StatObject failed", err)
 			return
@@ -9928,7 +9928,7 @@ func testReplaceObjectWithChecksums() {
 	}
 }
 
-func testComposeObjectErrorCasesWrapper(c *minio.Client) {
+func testComposeObjectErrorCasesWrapper(c *openstor.Client) {
 	// initialize logging params
 	startTime := time.Now()
 	testName := getFuncName()
@@ -9939,7 +9939,7 @@ func testComposeObjectErrorCasesWrapper(c *minio.Client) {
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 
 	// Make a new bucket in 'us-east-1' (source bucket).
-	err := c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err := c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -9949,9 +9949,9 @@ func testComposeObjectErrorCasesWrapper(c *minio.Client) {
 
 	// Test that more than 10K source objects cannot be
 	// concatenated.
-	srcArr := [10001]minio.CopySrcOptions{}
+	srcArr := [10001]openstor.CopySrcOptions{}
 	srcSlice := srcArr[:]
-	dst := minio.CopyDestOptions{
+	dst := openstor.CopyDestOptions{
 		Bucket: bucketName,
 		Object: "object",
 	}
@@ -9973,14 +9973,14 @@ func testComposeObjectErrorCasesWrapper(c *minio.Client) {
 	// 1. Create the source object.
 	const badSrcSize = 5 * 1024 * 1024
 	buf := bytes.Repeat([]byte("1"), badSrcSize)
-	_, err = c.PutObject(context.Background(), bucketName, "badObject", bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{})
+	_, err = c.PutObject(context.Background(), bucketName, "badObject", bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 	// 2. Set invalid range spec on the object (going beyond
 	// object size)
-	badSrc := minio.CopySrcOptions{
+	badSrc := openstor.CopySrcOptions{
 		Bucket:     bucketName,
 		Object:     "badObject",
 		MatchRange: true,
@@ -10017,7 +10017,7 @@ func testComposeObjectErrorCasesV2() {
 	testComposeObjectErrorCasesWrapper(c)
 }
 
-func testComposeMultipleSources(c *minio.Client) {
+func testComposeMultipleSources(c *openstor.Client) {
 	// initialize logging params
 	startTime := time.Now()
 	testName := getFuncName()
@@ -10030,7 +10030,7 @@ func testComposeMultipleSources(c *minio.Client) {
 	// Generate a new random bucket name.
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 	// Make a new bucket in 'us-east-1' (source bucket).
-	err := c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err := c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -10041,16 +10041,16 @@ func testComposeMultipleSources(c *minio.Client) {
 	// Upload a small source object
 	const srcSize = 1024 * 1024 * 5
 	buf := bytes.Repeat([]byte("1"), srcSize)
-	_, err = c.PutObject(context.Background(), bucketName, "srcObject", bytes.NewReader(buf), int64(srcSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, "srcObject", bytes.NewReader(buf), int64(srcSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
 	// We will append 10 copies of the object.
-	srcs := []minio.CopySrcOptions{}
+	srcs := []openstor.CopySrcOptions{}
 	for i := 0; i < 10; i++ {
-		srcs = append(srcs, minio.CopySrcOptions{
+		srcs = append(srcs, openstor.CopySrcOptions{
 			Bucket: bucketName,
 			Object: "srcObject",
 		})
@@ -10061,7 +10061,7 @@ func testComposeMultipleSources(c *minio.Client) {
 
 	args["sourceList"] = srcs
 
-	dst := minio.CopyDestOptions{
+	dst := openstor.CopyDestOptions{
 		Bucket: bucketName,
 		Object: "dstObject",
 	}
@@ -10078,7 +10078,7 @@ func testComposeMultipleSources(c *minio.Client) {
 		return
 	}
 
-	objProps, err := c.StatObject(context.Background(), bucketName, "dstObject", minio.StatObjectOptions{})
+	objProps, err := c.StatObject(context.Background(), bucketName, "dstObject", openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject failed", err)
 		return
@@ -10126,7 +10126,7 @@ func testEncryptedEmptyObject() {
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 	args["bucketName"] = bucketName
 	// Make a new bucket in 'us-east-1' (source bucket).
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -10140,20 +10140,20 @@ func testEncryptedEmptyObject() {
 	const srcSize = 0
 	var buf []byte // Empty buffer
 	args["objectName"] = "object"
-	_, err = c.PutObject(context.Background(), bucketName, "object", bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{ServerSideEncryption: sse})
+	_, err = c.PutObject(context.Background(), bucketName, "object", bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{ServerSideEncryption: sse})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject call failed", err)
 		return
 	}
 
 	// 2. Test CopyObject for an empty object
-	src := minio.CopySrcOptions{
+	src := openstor.CopySrcOptions{
 		Bucket:     bucketName,
 		Object:     "object",
 		Encryption: sse,
 	}
 
-	dst := minio.CopyDestOptions{
+	dst := openstor.CopyDestOptions{
 		Bucket:     bucketName,
 		Object:     "new-object",
 		Encryption: sse,
@@ -10167,13 +10167,13 @@ func testEncryptedEmptyObject() {
 
 	// 3. Test Key rotation
 	newSSE := encrypt.DefaultPBKDF([]byte("Don't Panic"), []byte(bucketName+"new-object"))
-	src = minio.CopySrcOptions{
+	src = openstor.CopySrcOptions{
 		Bucket:     bucketName,
 		Object:     "new-object",
 		Encryption: sse,
 	}
 
-	dst = minio.CopyDestOptions{
+	dst = openstor.CopyDestOptions{
 		Bucket:     bucketName,
 		Object:     "new-object",
 		Encryption: newSSE,
@@ -10186,7 +10186,7 @@ func testEncryptedEmptyObject() {
 	}
 
 	// 4. Download the object.
-	reader, err := c.GetObject(context.Background(), bucketName, "new-object", minio.GetObjectOptions{ServerSideEncryption: newSSE})
+	reader, err := c.GetObject(context.Background(), bucketName, "new-object", openstor.GetObjectOptions{ServerSideEncryption: newSSE})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -10207,7 +10207,7 @@ func testEncryptedEmptyObject() {
 	logSuccess(testName, function, args, startTime)
 }
 
-func testEncryptedCopyObjectWrapper(c *minio.Client, bucketName string, sseSrc, sseDst encrypt.ServerSide) {
+func testEncryptedCopyObjectWrapper(c *openstor.Client, bucketName string, sseSrc, sseDst encrypt.ServerSide) {
 	// initialize logging params
 	startTime := time.Now()
 	testName := getFuncNameLoc(2)
@@ -10217,7 +10217,7 @@ func testEncryptedCopyObjectWrapper(c *minio.Client, bucketName string, sseSrc, 
 	var srcEncryption, dstEncryption encrypt.ServerSide
 
 	// Make a new bucket in 'us-east-1' (source bucket).
-	err := c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err := c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -10231,12 +10231,12 @@ func testEncryptedCopyObjectWrapper(c *minio.Client, bucketName string, sseSrc, 
 
 	// Calculate the CRC32C checksum for the object
 	meta := map[string]string{}
-	h := minio.ChecksumCRC32C.Hasher()
+	h := openstor.ChecksumCRC32C.Hasher()
 	h.Reset()
 	h.Write(buf)
-	meta[minio.ChecksumCRC32C.Key()] = base64.StdEncoding.EncodeToString(h.Sum(nil))
+	meta[openstor.ChecksumCRC32C.Key()] = base64.StdEncoding.EncodeToString(h.Sum(nil))
 
-	_, err = c.PutObject(context.Background(), bucketName, "srcObject", bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{
+	_, err = c.PutObject(context.Background(), bucketName, "srcObject", bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{
 		ServerSideEncryption: sseSrc,
 		DisableMultipart:     true,
 		DisableContentSha256: true,
@@ -10252,14 +10252,14 @@ func testEncryptedCopyObjectWrapper(c *minio.Client, bucketName string, sseSrc, 
 	}
 
 	// 2. copy object and change encryption key
-	src := minio.CopySrcOptions{
+	src := openstor.CopySrcOptions{
 		Bucket:     bucketName,
 		Object:     "srcObject",
 		Encryption: srcEncryption,
 	}
 	args["source"] = src
 
-	dst := minio.CopyDestOptions{
+	dst := openstor.CopyDestOptions{
 		Bucket:     bucketName,
 		Object:     "dstObject",
 		Encryption: sseDst,
@@ -10276,8 +10276,8 @@ func testEncryptedCopyObjectWrapper(c *minio.Client, bucketName string, sseSrc, 
 		dstEncryption = sseDst
 	}
 	// 3. get copied object and check if content is equal
-	coreClient := minio.Core{Client: c}
-	reader, oi, _, err := coreClient.GetObject(context.Background(), bucketName, "dstObject", minio.GetObjectOptions{ServerSideEncryption: dstEncryption, Checksum: true})
+	coreClient := openstor.Core{Client: c}
+	reader, oi, _, err := coreClient.GetObject(context.Background(), bucketName, "dstObject", openstor.GetObjectOptions{ServerSideEncryption: dstEncryption, Checksum: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -10294,7 +10294,7 @@ func testEncryptedCopyObjectWrapper(c *minio.Client, bucketName string, sseSrc, 
 	}
 	reader.Close()
 
-	err = cmpChecksum(oi, wantChecksums{minio.ChecksumCRC32C: "bSoobA=="})
+	err = cmpChecksum(oi, wantChecksums{openstor.ChecksumCRC32C: "bSoobA=="})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Checksum mismatch on dstObject", err)
 		return
@@ -10309,7 +10309,7 @@ func testEncryptedCopyObjectWrapper(c *minio.Client, bucketName string, sseSrc, 
 		newSSE = encrypt.NewSSE()
 	}
 	if newSSE != nil {
-		dst = minio.CopyDestOptions{
+		dst = openstor.CopyDestOptions{
 			Bucket:     bucketName,
 			Object:     "srcObject",
 			Encryption: newSSE,
@@ -10323,7 +10323,7 @@ func testEncryptedCopyObjectWrapper(c *minio.Client, bucketName string, sseSrc, 
 		}
 
 		// Get copied object and check if content is equal
-		reader, oi, _, err = coreClient.GetObject(context.Background(), bucketName, "srcObject", minio.GetObjectOptions{ServerSideEncryption: newSSE, Checksum: true})
+		reader, oi, _, err = coreClient.GetObject(context.Background(), bucketName, "srcObject", openstor.GetObjectOptions{ServerSideEncryption: newSSE, Checksum: true})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "GetObject failed", err)
 			return
@@ -10340,7 +10340,7 @@ func testEncryptedCopyObjectWrapper(c *minio.Client, bucketName string, sseSrc, 
 		}
 		reader.Close()
 
-		err = cmpChecksum(oi, wantChecksums{minio.ChecksumCRC32C: "bSoobA=="})
+		err = cmpChecksum(oi, wantChecksums{openstor.ChecksumCRC32C: "bSoobA=="})
 		if err != nil {
 			fmt.Printf("srcObject objectInfo: %+v\n", oi)
 			logError(testName, function, args, startTime, "", "Checksum mismatch on srcObject for in-place", err)
@@ -10348,13 +10348,13 @@ func testEncryptedCopyObjectWrapper(c *minio.Client, bucketName string, sseSrc, 
 		}
 
 		// Test in-place decryption.
-		dst = minio.CopyDestOptions{
+		dst = openstor.CopyDestOptions{
 			Bucket: bucketName,
 			Object: "srcObject",
 		}
 		args["destination"] = dst
 
-		src = minio.CopySrcOptions{
+		src = openstor.CopySrcOptions{
 			Bucket:     bucketName,
 			Object:     "srcObject",
 			Encryption: newSSE,
@@ -10368,7 +10368,7 @@ func testEncryptedCopyObjectWrapper(c *minio.Client, bucketName string, sseSrc, 
 	}
 
 	// Get copied decrypted object and check if content is equal
-	reader, oi, _, err = coreClient.GetObject(context.Background(), bucketName, "srcObject", minio.GetObjectOptions{Checksum: true})
+	reader, oi, _, err = coreClient.GetObject(context.Background(), bucketName, "srcObject", openstor.GetObjectOptions{Checksum: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -10385,7 +10385,7 @@ func testEncryptedCopyObjectWrapper(c *minio.Client, bucketName string, sseSrc, 
 		return
 	}
 
-	err = cmpChecksum(oi, wantChecksums{minio.ChecksumCRC32C: "bSoobA=="})
+	err = cmpChecksum(oi, wantChecksums{openstor.ChecksumCRC32C: "bSoobA=="})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Checksum mismatch for decrypted object", err)
 		return
@@ -10616,7 +10616,7 @@ func testDecryptedCopyObject() {
 	}
 
 	bucketName, objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-"), "object"
-	if err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"}); err != nil {
+	if err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"}); err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
 	}
@@ -10624,7 +10624,7 @@ func testDecryptedCopyObject() {
 	defer cleanupBucket(bucketName, c)
 
 	encryption := encrypt.DefaultPBKDF([]byte("correct horse battery staple"), []byte(bucketName+objectName))
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(bytes.Repeat([]byte("a"), 1024*1024)), 1024*1024, minio.PutObjectOptions{
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(bytes.Repeat([]byte("a"), 1024*1024)), 1024*1024, openstor.PutObjectOptions{
 		ServerSideEncryption: encryption,
 	})
 	if err != nil {
@@ -10632,14 +10632,14 @@ func testDecryptedCopyObject() {
 		return
 	}
 
-	src := minio.CopySrcOptions{
+	src := openstor.CopySrcOptions{
 		Bucket:     bucketName,
 		Object:     objectName,
 		Encryption: encrypt.SSECopy(encryption),
 	}
 	args["source"] = src
 
-	dst := minio.CopyDestOptions{
+	dst := openstor.CopyDestOptions{
 		Bucket: bucketName,
 		Object: "decrypted-" + objectName,
 	}
@@ -10649,7 +10649,7 @@ func testDecryptedCopyObject() {
 		logError(testName, function, args, startTime, "", "CopyObject failed", err)
 		return
 	}
-	if _, err = c.GetObject(context.Background(), bucketName, "decrypted-"+objectName, minio.GetObjectOptions{}); err != nil {
+	if _, err = c.GetObject(context.Background(), bucketName, "decrypted-"+objectName, openstor.GetObjectOptions{}); err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
 	}
@@ -10670,13 +10670,13 @@ func testSSECMultipartEncryptedToSSECCopyObjectPart() {
 	}
 
 	// Instantiate new core client object.
-	c := minio.Core{Client: client}
+	c := openstor.Core{Client: client}
 
 	// Generate a new random bucket name.
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test")
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -10691,43 +10691,43 @@ func testSSECMultipartEncryptedToSSECCopyObjectPart() {
 	srcencryption := encrypt.DefaultPBKDF([]byte(password), []byte(bucketName+objectName))
 
 	// Upload a 6MB object using multipart mechanism
-	uploadID, err := c.NewMultipartUpload(context.Background(), bucketName, objectName, minio.PutObjectOptions{ServerSideEncryption: srcencryption})
+	uploadID, err := c.NewMultipartUpload(context.Background(), bucketName, objectName, openstor.PutObjectOptions{ServerSideEncryption: srcencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "NewMultipartUpload call failed", err)
 		return
 	}
 
-	var completeParts []minio.CompletePart
+	var completeParts []openstor.CompletePart
 
 	part, err := c.PutObjectPart(context.Background(), bucketName, objectName, uploadID, 1,
 		bytes.NewReader(buf[:5*1024*1024]), 5*1024*1024,
-		minio.PutObjectPartOptions{SSE: srcencryption},
+		openstor.PutObjectPartOptions{SSE: srcencryption},
 	)
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObjectPart call failed", err)
 		return
 	}
-	completeParts = append(completeParts, minio.CompletePart{PartNumber: part.PartNumber, ETag: part.ETag})
+	completeParts = append(completeParts, openstor.CompletePart{PartNumber: part.PartNumber, ETag: part.ETag})
 
 	part, err = c.PutObjectPart(context.Background(), bucketName, objectName, uploadID, 2,
 		bytes.NewReader(buf[5*1024*1024:]), 1024*1024,
-		minio.PutObjectPartOptions{SSE: srcencryption},
+		openstor.PutObjectPartOptions{SSE: srcencryption},
 	)
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObjectPart call failed", err)
 		return
 	}
-	completeParts = append(completeParts, minio.CompletePart{PartNumber: part.PartNumber, ETag: part.ETag})
+	completeParts = append(completeParts, openstor.CompletePart{PartNumber: part.PartNumber, ETag: part.ETag})
 
 	// Complete the multipart upload
-	_, err = c.CompleteMultipartUpload(context.Background(), bucketName, objectName, uploadID, completeParts, minio.PutObjectOptions{})
+	_, err = c.CompleteMultipartUpload(context.Background(), bucketName, objectName, uploadID, completeParts, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "CompleteMultipartUpload call failed", err)
 		return
 	}
 
 	// Stat the object and check its length matches
-	objInfo, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{ServerSideEncryption: srcencryption})
+	objInfo, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{ServerSideEncryption: srcencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -10737,7 +10737,7 @@ func testSSECMultipartEncryptedToSSECCopyObjectPart() {
 	destObjectName := objectName + "-dest"
 	dstencryption := encrypt.DefaultPBKDF([]byte(password), []byte(destBucketName+destObjectName))
 
-	uploadID, err = c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, minio.PutObjectOptions{ServerSideEncryption: dstencryption})
+	uploadID, err = c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, openstor.PutObjectOptions{ServerSideEncryption: dstencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "NewMultipartUpload call failed", err)
 		return
@@ -10778,14 +10778,14 @@ func testSSECMultipartEncryptedToSSECCopyObjectPart() {
 	}
 
 	// Complete the multipart upload
-	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []minio.CompletePart{fstPart, sndPart, lstPart}, minio.PutObjectOptions{})
+	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []openstor.CompletePart{fstPart, sndPart, lstPart}, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "CompleteMultipartUpload call failed", err)
 		return
 	}
 
 	// Stat the object and check its length matches
-	objInfo, err = c.StatObject(context.Background(), destBucketName, destObjectName, minio.StatObjectOptions{ServerSideEncryption: dstencryption})
+	objInfo, err = c.StatObject(context.Background(), destBucketName, destObjectName, openstor.StatObjectOptions{ServerSideEncryption: dstencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -10797,7 +10797,7 @@ func testSSECMultipartEncryptedToSSECCopyObjectPart() {
 	}
 
 	// Now we read the data back
-	getOpts := minio.GetObjectOptions{ServerSideEncryption: dstencryption}
+	getOpts := openstor.GetObjectOptions{ServerSideEncryption: dstencryption}
 	getOpts.SetRange(0, 6*1024*1024-1)
 	r, _, _, err := c.GetObject(context.Background(), destBucketName, destObjectName, getOpts)
 	if err != nil {
@@ -10856,13 +10856,13 @@ func testSSECEncryptedToSSECCopyObjectPart() {
 	}
 
 	// Instantiate new core client object.
-	c := minio.Core{Client: client}
+	c := openstor.Core{Client: client}
 
 	// Generate a new random bucket name.
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test")
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -10878,7 +10878,7 @@ func testSSECEncryptedToSSECCopyObjectPart() {
 	putmetadata := map[string]string{
 		"Content-Type": "binary/octet-stream",
 	}
-	opts := minio.PutObjectOptions{
+	opts := openstor.PutObjectOptions{
 		UserMetadata:         putmetadata,
 		ServerSideEncryption: srcencryption,
 	}
@@ -10888,7 +10888,7 @@ func testSSECEncryptedToSSECCopyObjectPart() {
 		return
 	}
 
-	st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{ServerSideEncryption: srcencryption})
+	st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{ServerSideEncryption: srcencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -10903,7 +10903,7 @@ func testSSECEncryptedToSSECCopyObjectPart() {
 	destObjectName := objectName + "-dest"
 	dstencryption := encrypt.DefaultPBKDF([]byte(password), []byte(destBucketName+destObjectName))
 
-	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, minio.PutObjectOptions{ServerSideEncryption: dstencryption})
+	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, openstor.PutObjectOptions{ServerSideEncryption: dstencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "NewMultipartUpload call failed", err)
 		return
@@ -10944,14 +10944,14 @@ func testSSECEncryptedToSSECCopyObjectPart() {
 	}
 
 	// Complete the multipart upload
-	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []minio.CompletePart{fstPart, sndPart, lstPart}, minio.PutObjectOptions{})
+	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []openstor.CompletePart{fstPart, sndPart, lstPart}, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "CompleteMultipartUpload call failed", err)
 		return
 	}
 
 	// Stat the object and check its length matches
-	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, minio.StatObjectOptions{ServerSideEncryption: dstencryption})
+	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, openstor.StatObjectOptions{ServerSideEncryption: dstencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -10963,7 +10963,7 @@ func testSSECEncryptedToSSECCopyObjectPart() {
 	}
 
 	// Now we read the data back
-	getOpts := minio.GetObjectOptions{ServerSideEncryption: dstencryption}
+	getOpts := openstor.GetObjectOptions{ServerSideEncryption: dstencryption}
 	getOpts.SetRange(0, 5*1024*1024-1)
 	r, _, _, err := c.GetObject(context.Background(), destBucketName, destObjectName, getOpts)
 	if err != nil {
@@ -11022,13 +11022,13 @@ func testSSECEncryptedToUnencryptedCopyPart() {
 	}
 
 	// Instantiate new core client object.
-	c := minio.Core{Client: client}
+	c := openstor.Core{Client: client}
 
 	// Generate a new random bucket name.
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test")
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -11042,7 +11042,7 @@ func testSSECEncryptedToUnencryptedCopyPart() {
 	password := "correct horse battery staple"
 	srcencryption := encrypt.DefaultPBKDF([]byte(password), []byte(bucketName+objectName))
 
-	opts := minio.PutObjectOptions{
+	opts := openstor.PutObjectOptions{
 		UserMetadata: map[string]string{
 			"Content-Type": "binary/octet-stream",
 		},
@@ -11054,7 +11054,7 @@ func testSSECEncryptedToUnencryptedCopyPart() {
 		return
 	}
 
-	st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{ServerSideEncryption: srcencryption})
+	st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{ServerSideEncryption: srcencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -11069,7 +11069,7 @@ func testSSECEncryptedToUnencryptedCopyPart() {
 	destObjectName := objectName + "-dest"
 	var dstencryption encrypt.ServerSide
 
-	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, minio.PutObjectOptions{ServerSideEncryption: dstencryption})
+	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, openstor.PutObjectOptions{ServerSideEncryption: dstencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "NewMultipartUpload call failed", err)
 		return
@@ -11109,14 +11109,14 @@ func testSSECEncryptedToUnencryptedCopyPart() {
 	}
 
 	// Complete the multipart upload
-	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []minio.CompletePart{fstPart, sndPart, lstPart}, minio.PutObjectOptions{})
+	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []openstor.CompletePart{fstPart, sndPart, lstPart}, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "CompleteMultipartUpload call failed", err)
 		return
 	}
 
 	// Stat the object and check its length matches
-	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, minio.StatObjectOptions{})
+	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -11128,7 +11128,7 @@ func testSSECEncryptedToUnencryptedCopyPart() {
 	}
 
 	// Now we read the data back
-	getOpts := minio.GetObjectOptions{}
+	getOpts := openstor.GetObjectOptions{}
 	getOpts.SetRange(0, 5*1024*1024-1)
 	r, _, _, err := c.GetObject(context.Background(), destBucketName, destObjectName, getOpts)
 	if err != nil {
@@ -11187,13 +11187,13 @@ func testSSECEncryptedToSSES3CopyObjectPart() {
 	}
 
 	// Instantiate new core client object.
-	c := minio.Core{Client: client}
+	c := openstor.Core{Client: client}
 
 	// Generate a new random bucket name.
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test")
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -11209,7 +11209,7 @@ func testSSECEncryptedToSSES3CopyObjectPart() {
 	putmetadata := map[string]string{
 		"Content-Type": "binary/octet-stream",
 	}
-	opts := minio.PutObjectOptions{
+	opts := openstor.PutObjectOptions{
 		UserMetadata:         putmetadata,
 		ServerSideEncryption: srcencryption,
 	}
@@ -11220,7 +11220,7 @@ func testSSECEncryptedToSSES3CopyObjectPart() {
 		return
 	}
 
-	st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{ServerSideEncryption: srcencryption})
+	st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{ServerSideEncryption: srcencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -11235,7 +11235,7 @@ func testSSECEncryptedToSSES3CopyObjectPart() {
 	destObjectName := objectName + "-dest"
 	dstencryption := encrypt.NewSSE()
 
-	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, minio.PutObjectOptions{ServerSideEncryption: dstencryption})
+	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, openstor.PutObjectOptions{ServerSideEncryption: dstencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "NewMultipartUpload call failed", err)
 		return
@@ -11277,14 +11277,14 @@ func testSSECEncryptedToSSES3CopyObjectPart() {
 	}
 
 	// Complete the multipart upload
-	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []minio.CompletePart{fstPart, sndPart, lstPart}, minio.PutObjectOptions{})
+	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []openstor.CompletePart{fstPart, sndPart, lstPart}, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "CompleteMultipartUpload call failed", err)
 		return
 	}
 
 	// Stat the object and check its length matches
-	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, minio.StatObjectOptions{})
+	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -11296,7 +11296,7 @@ func testSSECEncryptedToSSES3CopyObjectPart() {
 	}
 
 	// Now we read the data back
-	getOpts := minio.GetObjectOptions{}
+	getOpts := openstor.GetObjectOptions{}
 	getOpts.SetRange(0, 5*1024*1024-1)
 	r, _, _, err := c.GetObject(context.Background(), destBucketName, destObjectName, getOpts)
 	if err != nil {
@@ -11355,13 +11355,13 @@ func testUnencryptedToSSECCopyObjectPart() {
 	}
 
 	// Instantiate new core client object.
-	c := minio.Core{Client: client}
+	c := openstor.Core{Client: client}
 
 	// Generate a new random bucket name.
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test")
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -11376,7 +11376,7 @@ func testUnencryptedToSSECCopyObjectPart() {
 	putmetadata := map[string]string{
 		"Content-Type": "binary/octet-stream",
 	}
-	opts := minio.PutObjectOptions{
+	opts := openstor.PutObjectOptions{
 		UserMetadata: putmetadata,
 	}
 	uploadInfo, err := c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), "", "", opts)
@@ -11385,7 +11385,7 @@ func testUnencryptedToSSECCopyObjectPart() {
 		return
 	}
 
-	st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{})
+	st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -11400,7 +11400,7 @@ func testUnencryptedToSSECCopyObjectPart() {
 	destObjectName := objectName + "-dest"
 	dstencryption := encrypt.DefaultPBKDF([]byte(password), []byte(destBucketName+destObjectName))
 
-	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, minio.PutObjectOptions{ServerSideEncryption: dstencryption})
+	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, openstor.PutObjectOptions{ServerSideEncryption: dstencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "NewMultipartUpload call failed", err)
 		return
@@ -11440,14 +11440,14 @@ func testUnencryptedToSSECCopyObjectPart() {
 	}
 
 	// Complete the multipart upload
-	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []minio.CompletePart{fstPart, sndPart, lstPart}, minio.PutObjectOptions{})
+	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []openstor.CompletePart{fstPart, sndPart, lstPart}, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "CompleteMultipartUpload call failed", err)
 		return
 	}
 
 	// Stat the object and check its length matches
-	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, minio.StatObjectOptions{ServerSideEncryption: dstencryption})
+	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, openstor.StatObjectOptions{ServerSideEncryption: dstencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -11459,7 +11459,7 @@ func testUnencryptedToSSECCopyObjectPart() {
 	}
 
 	// Now we read the data back
-	getOpts := minio.GetObjectOptions{ServerSideEncryption: dstencryption}
+	getOpts := openstor.GetObjectOptions{ServerSideEncryption: dstencryption}
 	getOpts.SetRange(0, 5*1024*1024-1)
 	r, _, _, err := c.GetObject(context.Background(), destBucketName, destObjectName, getOpts)
 	if err != nil {
@@ -11518,13 +11518,13 @@ func testUnencryptedToUnencryptedCopyPart() {
 	}
 
 	// Instantiate new core client object.
-	c := minio.Core{Client: client}
+	c := openstor.Core{Client: client}
 
 	// Generate a new random bucket name.
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test")
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -11538,7 +11538,7 @@ func testUnencryptedToUnencryptedCopyPart() {
 	putmetadata := map[string]string{
 		"Content-Type": "binary/octet-stream",
 	}
-	opts := minio.PutObjectOptions{
+	opts := openstor.PutObjectOptions{
 		UserMetadata: putmetadata,
 	}
 	uploadInfo, err := c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), "", "", opts)
@@ -11546,7 +11546,7 @@ func testUnencryptedToUnencryptedCopyPart() {
 		logError(testName, function, args, startTime, "", "PutObject call failed", err)
 		return
 	}
-	st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{})
+	st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -11560,7 +11560,7 @@ func testUnencryptedToUnencryptedCopyPart() {
 	destBucketName := bucketName
 	destObjectName := objectName + "-dest"
 
-	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, minio.PutObjectOptions{})
+	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "NewMultipartUpload call failed", err)
 		return
@@ -11599,14 +11599,14 @@ func testUnencryptedToUnencryptedCopyPart() {
 	}
 
 	// Complete the multipart upload
-	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []minio.CompletePart{fstPart, sndPart, lstPart}, minio.PutObjectOptions{})
+	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []openstor.CompletePart{fstPart, sndPart, lstPart}, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "CompleteMultipartUpload call failed", err)
 		return
 	}
 
 	// Stat the object and check its length matches
-	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, minio.StatObjectOptions{})
+	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -11618,7 +11618,7 @@ func testUnencryptedToUnencryptedCopyPart() {
 	}
 
 	// Now we read the data back
-	getOpts := minio.GetObjectOptions{}
+	getOpts := openstor.GetObjectOptions{}
 	getOpts.SetRange(0, 5*1024*1024-1)
 	r, _, _, err := c.GetObject(context.Background(), destBucketName, destObjectName, getOpts)
 	if err != nil {
@@ -11677,13 +11677,13 @@ func testUnencryptedToSSES3CopyObjectPart() {
 	}
 
 	// Instantiate new core client object.
-	c := minio.Core{Client: client}
+	c := openstor.Core{Client: client}
 
 	// Generate a new random bucket name.
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test")
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -11694,7 +11694,7 @@ func testUnencryptedToSSES3CopyObjectPart() {
 
 	// Save the data
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
-	opts := minio.PutObjectOptions{
+	opts := openstor.PutObjectOptions{
 		UserMetadata: map[string]string{
 			"Content-Type": "binary/octet-stream",
 		},
@@ -11704,7 +11704,7 @@ func testUnencryptedToSSES3CopyObjectPart() {
 		logError(testName, function, args, startTime, "", "PutObject call failed", err)
 		return
 	}
-	st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{})
+	st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -11719,7 +11719,7 @@ func testUnencryptedToSSES3CopyObjectPart() {
 	destObjectName := objectName + "-dest"
 	dstencryption := encrypt.NewSSE()
 
-	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, minio.PutObjectOptions{ServerSideEncryption: dstencryption})
+	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, openstor.PutObjectOptions{ServerSideEncryption: dstencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "NewMultipartUpload call failed", err)
 		return
@@ -11760,14 +11760,14 @@ func testUnencryptedToSSES3CopyObjectPart() {
 	}
 
 	// Complete the multipart upload
-	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []minio.CompletePart{fstPart, sndPart, lstPart}, minio.PutObjectOptions{})
+	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []openstor.CompletePart{fstPart, sndPart, lstPart}, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "CompleteMultipartUpload call failed", err)
 		return
 	}
 
 	// Stat the object and check its length matches
-	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, minio.StatObjectOptions{})
+	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -11779,7 +11779,7 @@ func testUnencryptedToSSES3CopyObjectPart() {
 	}
 
 	// Now we read the data back
-	getOpts := minio.GetObjectOptions{}
+	getOpts := openstor.GetObjectOptions{}
 	getOpts.SetRange(0, 5*1024*1024-1)
 	r, _, _, err := c.GetObject(context.Background(), destBucketName, destObjectName, getOpts)
 	if err != nil {
@@ -11838,13 +11838,13 @@ func testSSES3EncryptedToSSECCopyObjectPart() {
 	}
 
 	// Instantiate new core client object.
-	c := minio.Core{Client: client}
+	c := openstor.Core{Client: client}
 
 	// Generate a new random bucket name.
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test")
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -11857,7 +11857,7 @@ func testSSES3EncryptedToSSECCopyObjectPart() {
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 	password := "correct horse battery staple"
 	srcEncryption := encrypt.NewSSE()
-	opts := minio.PutObjectOptions{
+	opts := openstor.PutObjectOptions{
 		UserMetadata: map[string]string{
 			"Content-Type": "binary/octet-stream",
 		},
@@ -11869,7 +11869,7 @@ func testSSES3EncryptedToSSECCopyObjectPart() {
 		return
 	}
 
-	st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{ServerSideEncryption: srcEncryption})
+	st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{ServerSideEncryption: srcEncryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -11884,7 +11884,7 @@ func testSSES3EncryptedToSSECCopyObjectPart() {
 	destObjectName := objectName + "-dest"
 	dstencryption := encrypt.DefaultPBKDF([]byte(password), []byte(destBucketName+destObjectName))
 
-	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, minio.PutObjectOptions{ServerSideEncryption: dstencryption})
+	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, openstor.PutObjectOptions{ServerSideEncryption: dstencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "NewMultipartUpload call failed", err)
 		return
@@ -11924,14 +11924,14 @@ func testSSES3EncryptedToSSECCopyObjectPart() {
 	}
 
 	// Complete the multipart upload
-	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []minio.CompletePart{fstPart, sndPart, lstPart}, minio.PutObjectOptions{})
+	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []openstor.CompletePart{fstPart, sndPart, lstPart}, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "CompleteMultipartUpload call failed", err)
 		return
 	}
 
 	// Stat the object and check its length matches
-	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, minio.StatObjectOptions{ServerSideEncryption: dstencryption})
+	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, openstor.StatObjectOptions{ServerSideEncryption: dstencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -11943,7 +11943,7 @@ func testSSES3EncryptedToSSECCopyObjectPart() {
 	}
 
 	// Now we read the data back
-	getOpts := minio.GetObjectOptions{ServerSideEncryption: dstencryption}
+	getOpts := openstor.GetObjectOptions{ServerSideEncryption: dstencryption}
 	getOpts.SetRange(0, 5*1024*1024-1)
 	r, _, _, err := c.GetObject(context.Background(), destBucketName, destObjectName, getOpts)
 	if err != nil {
@@ -12002,13 +12002,13 @@ func testSSES3EncryptedToUnencryptedCopyPart() {
 	}
 
 	// Instantiate new core client object.
-	c := minio.Core{Client: client}
+	c := openstor.Core{Client: client}
 
 	// Generate a new random bucket name.
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test")
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -12020,7 +12020,7 @@ func testSSES3EncryptedToUnencryptedCopyPart() {
 	// Save the data
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 	srcEncryption := encrypt.NewSSE()
-	opts := minio.PutObjectOptions{
+	opts := openstor.PutObjectOptions{
 		UserMetadata: map[string]string{
 			"Content-Type": "binary/octet-stream",
 		},
@@ -12031,7 +12031,7 @@ func testSSES3EncryptedToUnencryptedCopyPart() {
 		logError(testName, function, args, startTime, "", "PutObject call failed", err)
 		return
 	}
-	st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{ServerSideEncryption: srcEncryption})
+	st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{ServerSideEncryption: srcEncryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -12045,7 +12045,7 @@ func testSSES3EncryptedToUnencryptedCopyPart() {
 	destBucketName := bucketName
 	destObjectName := objectName + "-dest"
 
-	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, minio.PutObjectOptions{})
+	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "NewMultipartUpload call failed", err)
 		return
@@ -12084,14 +12084,14 @@ func testSSES3EncryptedToUnencryptedCopyPart() {
 	}
 
 	// Complete the multipart upload
-	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []minio.CompletePart{fstPart, sndPart, lstPart}, minio.PutObjectOptions{})
+	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []openstor.CompletePart{fstPart, sndPart, lstPart}, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "CompleteMultipartUpload call failed", err)
 		return
 	}
 
 	// Stat the object and check its length matches
-	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, minio.StatObjectOptions{})
+	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -12103,7 +12103,7 @@ func testSSES3EncryptedToUnencryptedCopyPart() {
 	}
 
 	// Now we read the data back
-	getOpts := minio.GetObjectOptions{}
+	getOpts := openstor.GetObjectOptions{}
 	getOpts.SetRange(0, 5*1024*1024-1)
 	r, _, _, err := c.GetObject(context.Background(), destBucketName, destObjectName, getOpts)
 	if err != nil {
@@ -12162,13 +12162,13 @@ func testSSES3EncryptedToSSES3CopyObjectPart() {
 	}
 
 	// Instantiate new core client object.
-	c := minio.Core{Client: client}
+	c := openstor.Core{Client: client}
 
 	// Generate a new random bucket name.
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test")
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -12180,7 +12180,7 @@ func testSSES3EncryptedToSSES3CopyObjectPart() {
 	// Save the data
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 	srcEncryption := encrypt.NewSSE()
-	opts := minio.PutObjectOptions{
+	opts := openstor.PutObjectOptions{
 		UserMetadata: map[string]string{
 			"Content-Type": "binary/octet-stream",
 		},
@@ -12192,7 +12192,7 @@ func testSSES3EncryptedToSSES3CopyObjectPart() {
 		logError(testName, function, args, startTime, "", "PutObject call failed", err)
 		return
 	}
-	st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{ServerSideEncryption: srcEncryption})
+	st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{ServerSideEncryption: srcEncryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -12206,7 +12206,7 @@ func testSSES3EncryptedToSSES3CopyObjectPart() {
 	destObjectName := objectName + "-dest"
 	dstencryption := encrypt.NewSSE()
 
-	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, minio.PutObjectOptions{ServerSideEncryption: dstencryption})
+	uploadID, err := c.NewMultipartUpload(context.Background(), destBucketName, destObjectName, openstor.PutObjectOptions{ServerSideEncryption: dstencryption})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "NewMultipartUpload call failed", err)
 		return
@@ -12247,14 +12247,14 @@ func testSSES3EncryptedToSSES3CopyObjectPart() {
 	}
 
 	// Complete the multipart upload
-	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []minio.CompletePart{fstPart, sndPart, lstPart}, minio.PutObjectOptions{})
+	_, err = c.CompleteMultipartUpload(context.Background(), destBucketName, destObjectName, uploadID, []openstor.CompletePart{fstPart, sndPart, lstPart}, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "CompleteMultipartUpload call failed", err)
 		return
 	}
 
 	// Stat the object and check its length matches
-	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, minio.StatObjectOptions{})
+	objInfo, err := c.StatObject(context.Background(), destBucketName, destObjectName, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject call failed", err)
 		return
@@ -12266,7 +12266,7 @@ func testSSES3EncryptedToSSES3CopyObjectPart() {
 	}
 
 	// Now we read the data back
-	getOpts := minio.GetObjectOptions{}
+	getOpts := openstor.GetObjectOptions{}
 	getOpts.SetRange(0, 5*1024*1024-1)
 	r, _, _, err := c.GetObject(context.Background(), destBucketName, destObjectName, getOpts)
 	if err != nil {
@@ -12326,7 +12326,7 @@ func testUserMetadataCopying() {
 	testUserMetadataCopyingWrapper(c)
 }
 
-func testUserMetadataCopyingWrapper(c *minio.Client) {
+func testUserMetadataCopyingWrapper(c *openstor.Client) {
 	// initialize logging params
 	startTime := time.Now()
 	testName := getFuncName()
@@ -12336,7 +12336,7 @@ func testUserMetadataCopyingWrapper(c *minio.Client) {
 	// Generate a new random bucket name.
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 	// Make a new bucket in 'us-east-1' (source bucket).
-	err := c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err := c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -12345,7 +12345,7 @@ func testUserMetadataCopyingWrapper(c *minio.Client) {
 	defer cleanupBucket(bucketName, c)
 
 	fetchMeta := func(object string) (h http.Header) {
-		objInfo, err := c.StatObject(context.Background(), bucketName, object, minio.StatObjectOptions{})
+		objInfo, err := c.StatObject(context.Background(), bucketName, object, openstor.StatObjectOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "Stat failed", err)
 			return h
@@ -12367,7 +12367,7 @@ func testUserMetadataCopyingWrapper(c *minio.Client) {
 	m := make(map[string]string)
 	m["x-amz-meta-myheader"] = "myvalue"
 	_, err = c.PutObject(context.Background(), bucketName, "srcObject",
-		bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{UserMetadata: m})
+		bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{UserMetadata: m})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObjectWithMetadata failed", err)
 		return
@@ -12378,13 +12378,13 @@ func testUserMetadataCopyingWrapper(c *minio.Client) {
 	}
 
 	// 2. create source
-	src := minio.CopySrcOptions{
+	src := openstor.CopySrcOptions{
 		Bucket: bucketName,
 		Object: "srcObject",
 	}
 
 	// 2.1 create destination with metadata set
-	dst1 := minio.CopyDestOptions{
+	dst1 := openstor.CopyDestOptions{
 		Bucket:          bucketName,
 		Object:          "dstObject-1",
 		UserMetadata:    map[string]string{"notmyheader": "notmyvalue"},
@@ -12409,7 +12409,7 @@ func testUserMetadataCopyingWrapper(c *minio.Client) {
 	}
 
 	// 4. create destination with no metadata set and same source
-	dst2 := minio.CopyDestOptions{
+	dst2 := openstor.CopyDestOptions{
 		Bucket: bucketName,
 		Object: "dstObject-2",
 	}
@@ -12431,14 +12431,14 @@ func testUserMetadataCopyingWrapper(c *minio.Client) {
 	}
 
 	// 6. Compose a pair of sources.
-	dst3 := minio.CopyDestOptions{
+	dst3 := openstor.CopyDestOptions{
 		Bucket:          bucketName,
 		Object:          "dstObject-3",
 		ReplaceMetadata: true,
 	}
 
 	function = "ComposeObject(destination, sources)"
-	args["source"] = []minio.CopySrcOptions{src, src}
+	args["source"] = []openstor.CopySrcOptions{src, src}
 	args["destination"] = dst3
 	_, err = c.ComposeObject(context.Background(), dst3, src, src)
 	if err != nil {
@@ -12453,7 +12453,7 @@ func testUserMetadataCopyingWrapper(c *minio.Client) {
 	}
 
 	// 7. Compose a pair of sources with dest user metadata set.
-	dst4 := minio.CopyDestOptions{
+	dst4 := openstor.CopyDestOptions{
 		Bucket:          bucketName,
 		Object:          "dstObject-4",
 		UserMetadata:    map[string]string{"notmyheader": "notmyvalue"},
@@ -12461,7 +12461,7 @@ func testUserMetadataCopyingWrapper(c *minio.Client) {
 	}
 
 	function = "ComposeObject(destination, sources)"
-	args["source"] = []minio.CopySrcOptions{src, src}
+	args["source"] = []openstor.CopySrcOptions{src, src}
 	args["destination"] = dst4
 	_, err = c.ComposeObject(context.Background(), dst4, src, src)
 	if err != nil {
@@ -12512,7 +12512,7 @@ func testStorageClassMetadataPutObject() {
 	// Generate a new random bucket name.
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test")
 	// Make a new bucket in 'us-east-1' (source bucket).
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -12521,7 +12521,7 @@ func testStorageClassMetadataPutObject() {
 	defer cleanupBucket(bucketName, c)
 
 	fetchMeta := func(object string) (h http.Header) {
-		objInfo, err := c.StatObject(context.Background(), bucketName, object, minio.StatObjectOptions{})
+		objInfo, err := c.StatObject(context.Background(), bucketName, object, openstor.StatObjectOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "Stat failed", err)
 			return h
@@ -12546,7 +12546,7 @@ func testStorageClassMetadataPutObject() {
 	buf := bytes.Repeat([]byte("abcde"), srcSize) // gives a buffer of 1MiB
 
 	_, err = c.PutObject(context.Background(), bucketName, "srcObjectRRSClass",
-		bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{StorageClass: "REDUCED_REDUNDANCY"})
+		bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{StorageClass: "REDUCED_REDUNDANCY"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
@@ -12565,7 +12565,7 @@ func testStorageClassMetadataPutObject() {
 	metadata.Set("x-amz-storage-class", "STANDARD")
 
 	_, err = c.PutObject(context.Background(), bucketName, "srcObjectSSClass",
-		bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{StorageClass: "STANDARD"})
+		bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{StorageClass: "STANDARD"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
@@ -12594,7 +12594,7 @@ func testStorageClassInvalidMetadataPutObject() {
 	// Generate a new random bucket name.
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test")
 	// Make a new bucket in 'us-east-1' (source bucket).
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -12606,7 +12606,7 @@ func testStorageClassInvalidMetadataPutObject() {
 	buf := bytes.Repeat([]byte("abcde"), srcSize) // gives a buffer of 1MiB
 
 	_, err = c.PutObject(context.Background(), bucketName, "srcObjectRRSClass",
-		bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{StorageClass: "INVALID_STORAGE_CLASS"})
+		bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{StorageClass: "INVALID_STORAGE_CLASS"})
 	if err == nil {
 		logError(testName, function, args, startTime, "", "PutObject with invalid storage class passed, was expected to fail", err)
 		return
@@ -12631,7 +12631,7 @@ func testStorageClassMetadataCopyObject() {
 	// Generate a new random bucket name.
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test")
 	// Make a new bucket in 'us-east-1' (source bucket).
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -12640,7 +12640,7 @@ func testStorageClassMetadataCopyObject() {
 	defer cleanupBucket(bucketName, c)
 
 	fetchMeta := func(object string) (h http.Header) {
-		objInfo, err := c.StatObject(context.Background(), bucketName, object, minio.StatObjectOptions{})
+		objInfo, err := c.StatObject(context.Background(), bucketName, object, openstor.StatObjectOptions{})
 		args["bucket"] = bucketName
 		args["object"] = object
 		if err != nil {
@@ -12668,18 +12668,18 @@ func testStorageClassMetadataCopyObject() {
 
 	// Put an object with RRS Storage class
 	_, err = c.PutObject(context.Background(), bucketName, "srcObjectRRSClass",
-		bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{StorageClass: "REDUCED_REDUNDANCY"})
+		bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{StorageClass: "REDUCED_REDUNDANCY"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
 	// Make server side copy of object uploaded in previous step
-	src := minio.CopySrcOptions{
+	src := openstor.CopySrcOptions{
 		Bucket: bucketName,
 		Object: "srcObjectRRSClass",
 	}
-	dst := minio.CopyDestOptions{
+	dst := openstor.CopyDestOptions{
 		Bucket: bucketName,
 		Object: "srcObjectRRSClassCopy",
 	}
@@ -12702,18 +12702,18 @@ func testStorageClassMetadataCopyObject() {
 
 	// Put an object with Standard Storage class
 	_, err = c.PutObject(context.Background(), bucketName, "srcObjectSSClass",
-		bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{StorageClass: "STANDARD"})
+		bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{StorageClass: "STANDARD"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
 	// Make server side copy of object uploaded in previous step
-	src = minio.CopySrcOptions{
+	src = openstor.CopySrcOptions{
 		Bucket: bucketName,
 		Object: "srcObjectSSClass",
 	}
-	dst = minio.CopyDestOptions{
+	dst = openstor.CopyDestOptions{
 		Bucket: bucketName,
 		Object: "srcObjectSSClassCopy",
 	}
@@ -12754,7 +12754,7 @@ func testPutObjectNoLengthV2() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -12771,13 +12771,13 @@ func testPutObjectNoLengthV2() {
 	args["size"] = bufSize
 
 	// Upload an object.
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, -1, minio.PutObjectOptions{})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, -1, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObjectWithSize failed", err)
 		return
 	}
 
-	st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{})
+	st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject failed", err)
 		return
@@ -12815,7 +12815,7 @@ func testPutObjectsUnknownV2() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -12840,7 +12840,7 @@ func testPutObjectsUnknownV2() {
 		objectName := fmt.Sprintf("%sunique%d", bucketName, i)
 		args["objectName"] = objectName
 
-		ui, err := c.PutObject(context.Background(), bucketName, objectName, rpipe, -1, minio.PutObjectOptions{})
+		ui, err := c.PutObject(context.Background(), bucketName, objectName, rpipe, -1, openstor.PutObjectOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "PutObjectStreaming failed", err)
 			return
@@ -12851,7 +12851,7 @@ func testPutObjectsUnknownV2() {
 			return
 		}
 
-		st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{})
+		st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "StatObjectStreaming failed", err)
 			return
@@ -12891,7 +12891,7 @@ func testPutObject0ByteV2() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -12901,15 +12901,15 @@ func testPutObject0ByteV2() {
 
 	objectName := bucketName + "unique"
 	args["objectName"] = objectName
-	args["opts"] = minio.PutObjectOptions{}
+	args["opts"] = openstor.PutObjectOptions{}
 
 	// Upload an object.
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader([]byte("")), 0, minio.PutObjectOptions{})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader([]byte("")), 0, openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObjectWithSize failed", err)
 		return
 	}
-	st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{})
+	st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObjectWithSize failed", err)
 		return
@@ -12963,7 +12963,7 @@ func testPutObjectMetadataNonUSASCIIV2() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -12973,17 +12973,17 @@ func testPutObjectMetadataNonUSASCIIV2() {
 
 	objectName := bucketName + "unique"
 	args["objectName"] = objectName
-	args["opts"] = minio.PutObjectOptions{}
+	args["opts"] = openstor.PutObjectOptions{}
 
 	// Upload an object.
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader([]byte("")), 0, minio.PutObjectOptions{
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader([]byte("")), 0, openstor.PutObjectOptions{
 		UserMetadata: metadata,
 	})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObjectWithSize failed", err)
 		return
 	}
-	st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{})
+	st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObjectWithSize failed", err)
 		return
@@ -13065,7 +13065,7 @@ func testFunctionalV2() {
 		"bucketName": bucketName,
 		"location":   location,
 	}
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: location})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: location})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -13161,13 +13161,13 @@ func testFunctionalV2() {
 		"objectName":  objectName,
 		"contentType": "",
 	}
-	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 
-	st, err := c.StatObject(context.Background(), bucketName, objectName, minio.StatObjectOptions{})
+	st, err := c.StatObject(context.Background(), bucketName, objectName, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject failed", err)
 		return
@@ -13179,12 +13179,12 @@ func testFunctionalV2() {
 
 	objectNameNoLength := objectName + "-nolength"
 	args["objectName"] = objectNameNoLength
-	_, err = c.PutObject(context.Background(), bucketName, objectNameNoLength, bytes.NewReader(buf), int64(len(buf)), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectNameNoLength, bytes.NewReader(buf), int64(len(buf)), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
-	st, err = c.StatObject(context.Background(), bucketName, objectNameNoLength, minio.StatObjectOptions{})
+	st, err = c.StatObject(context.Background(), bucketName, objectNameNoLength, openstor.StatObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "StatObject failed", err)
 		return
@@ -13207,7 +13207,7 @@ func testFunctionalV2() {
 		"objectName":  objectName,
 		"isRecursive": isRecursive,
 	}
-	for obj := range c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{UseV1: true, Prefix: objectName, Recursive: isRecursive}) {
+	for obj := range c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{UseV1: true, Prefix: objectName, Recursive: isRecursive}) {
 		if obj.Key == objectName {
 			objFound = true
 			break
@@ -13243,7 +13243,7 @@ func testFunctionalV2() {
 		"bucketName": bucketName,
 		"objectName": objectName,
 	}
-	newReader, err := c.GetObject(context.Background(), bucketName, objectName, minio.GetObjectOptions{})
+	newReader, err := c.GetObject(context.Background(), bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -13268,7 +13268,7 @@ func testFunctionalV2() {
 		"objectName": objectName,
 		"fileName":   fileName + "-f",
 	}
-	err = c.FGetObject(context.Background(), bucketName, objectName, fileName+"-f", minio.GetObjectOptions{})
+	err = c.FGetObject(context.Background(), bucketName, objectName, fileName+"-f", openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "FgetObject failed", err)
 		return
@@ -13436,7 +13436,7 @@ func testFunctionalV2() {
 		"bucketName": bucketName,
 		"objectName": objectName + "-presigned",
 	}
-	newReader, err = c.GetObject(context.Background(), bucketName, objectName+"-presigned", minio.GetObjectOptions{})
+	newReader, err = c.GetObject(context.Background(), bucketName, objectName+"-presigned", openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject of uploaded presigned object failed", err)
 		return
@@ -13500,7 +13500,7 @@ func testGetObjectContext() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -13515,7 +13515,7 @@ func testGetObjectContext() {
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 	args["objectName"] = objectName
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
@@ -13525,7 +13525,7 @@ func testGetObjectContext() {
 	args["ctx"] = ctx
 	cancel()
 
-	r, err := c.GetObject(ctx, bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(ctx, bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed unexpectedly", err)
 		return
@@ -13542,7 +13542,7 @@ func testGetObjectContext() {
 	defer cancel()
 
 	// Read the data back
-	r, err = c.GetObject(ctx, bucketName, objectName, minio.GetObjectOptions{})
+	r, err = c.GetObject(ctx, bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed", err)
 		return
@@ -13589,7 +13589,7 @@ func testFGetObjectContext() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -13604,7 +13604,7 @@ func testFGetObjectContext() {
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 	args["objectName"] = objectName
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
@@ -13617,7 +13617,7 @@ func testFGetObjectContext() {
 	fileName := "tempfile-context"
 	args["fileName"] = fileName
 	// Read the data back
-	err = c.FGetObject(ctx, bucketName, objectName, fileName+"-f", minio.GetObjectOptions{})
+	err = c.FGetObject(ctx, bucketName, objectName, fileName+"-f", openstor.GetObjectOptions{})
 	if err == nil {
 		logError(testName, function, args, startTime, "", "FGetObject should fail on short timeout", err)
 		return
@@ -13626,7 +13626,7 @@ func testFGetObjectContext() {
 	defer cancel()
 
 	// Read the data back
-	err = c.FGetObject(ctx, bucketName, objectName, fileName+"-fcontext", minio.GetObjectOptions{})
+	err = c.FGetObject(ctx, bucketName, objectName, fileName+"-fcontext", openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "FGetObject with long timeout failed", err)
 		return
@@ -13666,7 +13666,7 @@ func testGetObjectRanges() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -13681,7 +13681,7 @@ func testGetObjectRanges() {
 	objectName := randString(60, rng, "")
 	args["objectName"] = objectName
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
@@ -13721,7 +13721,7 @@ func testGetObjectRanges() {
 		wantRC := getDataReader("datafile-129-MB")
 		io.CopyN(io.Discard, wantRC, test.start)
 		want := mustCrcReader(io.LimitReader(wantRC, test.end-test.start+1))
-		opts := minio.GetObjectOptions{}
+		opts := openstor.GetObjectOptions{}
 		opts.SetRange(test.start, test.end)
 		args["opts"] = fmt.Sprintf("%+v", test)
 		obj, err := c.GetObject(ctx, bucketName, objectName, opts)
@@ -13762,7 +13762,7 @@ func testGetObjectACLContext() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -13784,7 +13784,7 @@ func testGetObjectACLContext() {
 
 	_, err = c.PutObject(context.Background(), bucketName,
 		objectName, reader, int64(bufSize),
-		minio.PutObjectOptions{
+		openstor.PutObjectOptions{
 			ContentType:  "binary/octet-stream",
 			UserMetadata: metaData,
 		})
@@ -13840,11 +13840,11 @@ func testGetObjectACLContext() {
 
 	// Add meta data to add a canned acl
 	metaData = map[string]string{
-		"X-Amz-Grant-Read":  "id=fooread@minio.go",
-		"X-Amz-Grant-Write": "id=foowrite@minio.go",
+		"X-Amz-Grant-Read":  "id=fooread@openstor.go",
+		"X-Amz-Grant-Write": "id=foowrite@openstor.go",
 	}
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader2, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream", UserMetadata: metaData})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader2, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream", UserMetadata: metaData})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
@@ -13877,8 +13877,8 @@ func testGetObjectACLContext() {
 		return
 	}
 
-	if s[0] != "fooread@minio.go" {
-		logError(testName, function, args, startTime, "", "GetObjectACL fail \"X-Amz-Grant-Read\" acl expected \"fooread@minio.go\" got "+fmt.Sprintf("%q", s), nil)
+	if s[0] != "fooread@openstor.go" {
+		logError(testName, function, args, startTime, "", "GetObjectACL fail \"X-Amz-Grant-Read\" acl expected \"fooread@openstor.go\" got "+fmt.Sprintf("%q", s), nil)
 		return
 	}
 
@@ -13893,8 +13893,8 @@ func testGetObjectACLContext() {
 		return
 	}
 
-	if s[0] != "foowrite@minio.go" {
-		logError(testName, function, args, startTime, "", "GetObjectACL fail \"X-Amz-Grant-Write\" acl expected \"foowrite@minio.go\" got "+fmt.Sprintf("%q", s), nil)
+	if s[0] != "foowrite@openstor.go" {
+		logError(testName, function, args, startTime, "", "GetObjectACL fail \"X-Amz-Grant-Write\" acl expected \"foowrite@openstor.go\" got "+fmt.Sprintf("%q", s), nil)
 		return
 	}
 
@@ -13924,7 +13924,7 @@ func testPutObjectContextV2() {
 	bucketName := randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
 	args["bucketName"] = bucketName
 
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -13942,7 +13942,7 @@ func testPutObjectContextV2() {
 	args["size"] = bufSize
 	defer cancel()
 
-	_, err = c.PutObject(ctx, bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(ctx, bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject with short timeout failed", err)
 		return
@@ -13954,7 +13954,7 @@ func testPutObjectContextV2() {
 	defer cancel()
 	reader = getDataReader("datafile-33-kB")
 	defer reader.Close()
-	_, err = c.PutObject(ctx, bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(ctx, bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject with long timeout failed", err)
 		return
@@ -13986,7 +13986,7 @@ func testGetObjectContextV2() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -14001,7 +14001,7 @@ func testGetObjectContextV2() {
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 	args["objectName"] = objectName
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject call failed", err)
 		return
@@ -14011,7 +14011,7 @@ func testGetObjectContextV2() {
 	args["ctx"] = ctx
 	cancel()
 
-	r, err := c.GetObject(ctx, bucketName, objectName, minio.GetObjectOptions{})
+	r, err := c.GetObject(ctx, bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject failed unexpectedly", err)
 		return
@@ -14026,7 +14026,7 @@ func testGetObjectContextV2() {
 	defer cancel()
 
 	// Read the data back
-	r, err = c.GetObject(ctx, bucketName, objectName, minio.GetObjectOptions{})
+	r, err = c.GetObject(ctx, bucketName, objectName, openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "GetObject shouldn't fail on longer timeout", err)
 		return
@@ -14073,7 +14073,7 @@ func testFGetObjectContextV2() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket call failed", err)
 		return
@@ -14088,7 +14088,7 @@ func testFGetObjectContextV2() {
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 	args["objectName"] = objectName
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject call failed", err)
 		return
@@ -14102,7 +14102,7 @@ func testFGetObjectContextV2() {
 	args["fileName"] = fileName
 
 	// Read the data back
-	err = c.FGetObject(ctx, bucketName, objectName, fileName+"-f", minio.GetObjectOptions{})
+	err = c.FGetObject(ctx, bucketName, objectName, fileName+"-f", openstor.GetObjectOptions{})
 	if err == nil {
 		logError(testName, function, args, startTime, "", "FGetObject should fail on short timeout", err)
 		return
@@ -14111,7 +14111,7 @@ func testFGetObjectContextV2() {
 	defer cancel()
 
 	// Read the data back
-	err = c.FGetObject(ctx, bucketName, objectName, fileName+"-fcontext", minio.GetObjectOptions{})
+	err = c.FGetObject(ctx, bucketName, objectName, fileName+"-fcontext", openstor.GetObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "FGetObject call shouldn't fail on long timeout", err)
 		return
@@ -14148,7 +14148,7 @@ func testListObjects() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -14172,14 +14172,14 @@ func testListObjects() {
 		reader := getDataReader("datafile-33-kB")
 		defer reader.Close()
 		_, err = c.PutObject(context.Background(), bucketName, object.name, reader, int64(bufSize),
-			minio.PutObjectOptions{ContentType: "binary/octet-stream", StorageClass: object.storageClass})
+			openstor.PutObjectOptions{ContentType: "binary/octet-stream", StorageClass: object.storageClass})
 		if err != nil {
 			logError(testName, function, args, startTime, "", fmt.Sprintf("PutObject %d call failed", i+1), err)
 			return
 		}
 	}
 
-	testList := func(listFn func(context.Context, string, minio.ListObjectsOptions) <-chan minio.ObjectInfo, bucket string, opts minio.ListObjectsOptions) {
+	testList := func(listFn func(context.Context, string, openstor.ListObjectsOptions) <-chan openstor.ObjectInfo, bucket string, opts openstor.ListObjectsOptions) {
 		var objCursor int
 
 		// check for object name and storage-class from listing object result
@@ -14205,12 +14205,12 @@ func testListObjects() {
 		}
 	}
 
-	testList(c.ListObjects, bucketName, minio.ListObjectsOptions{Recursive: true, UseV1: true})
-	testList(c.ListObjects, bucketName, minio.ListObjectsOptions{Recursive: true})
-	testList(c.ListObjects, bucketName, minio.ListObjectsOptions{Recursive: true, WithMetadata: true})
+	testList(c.ListObjects, bucketName, openstor.ListObjectsOptions{Recursive: true, UseV1: true})
+	testList(c.ListObjects, bucketName, openstor.ListObjectsOptions{Recursive: true})
+	testList(c.ListObjects, bucketName, openstor.ListObjectsOptions{Recursive: true, WithMetadata: true})
 	// Servers that do not implement x-amz-optional-object-attributes must
 	// still return a normal listing.
-	testList(c.ListObjects, bucketName, minio.ListObjectsOptions{Recursive: true, WithRestoreStatus: true})
+	testList(c.ListObjects, bucketName, openstor.ListObjectsOptions{Recursive: true, WithRestoreStatus: true})
 
 	logSuccess(testName, function, args, startTime)
 }
@@ -14228,7 +14228,7 @@ func testListObjectsChecksums() {
 	function := "ListObjects(bucketName, opts)"
 	args := map[string]interface{}{
 		"bucketName": "",
-		"opts":       "minio.ListObjectsOptions{}",
+		"opts":       "openstor.ListObjectsOptions{}",
 	}
 
 	if !isFullMode() {
@@ -14247,7 +14247,7 @@ func testListObjectsChecksums() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Make bucket failed", err)
 		return
@@ -14262,7 +14262,7 @@ func testListObjectsChecksums() {
 	}
 
 	type expect struct {
-		cs    minio.ChecksumType
+		cs    openstor.ChecksumType
 		mode  string
 		value string // empty when the value is unknown to the test
 	}
@@ -14274,17 +14274,17 @@ func testListObjectsChecksums() {
 		logError(testName, function, args, startTime, "", "Read failed", err)
 		return
 	}
-	for _, cs := range []minio.ChecksumType{
-		minio.ChecksumCRC32, minio.ChecksumCRC32C, minio.ChecksumSHA1, minio.ChecksumSHA256,
-		minio.ChecksumCRC64NVME, minio.ChecksumMD5, minio.ChecksumSHA512,
-		minio.ChecksumXXHash64, minio.ChecksumXXHash3, minio.ChecksumXXHash128,
+	for _, cs := range []openstor.ChecksumType{
+		openstor.ChecksumCRC32, openstor.ChecksumCRC32C, openstor.ChecksumSHA1, openstor.ChecksumSHA256,
+		openstor.ChecksumCRC64NVME, openstor.ChecksumMD5, openstor.ChecksumSHA512,
+		openstor.ChecksumXXHash64, openstor.ChecksumXXHash3, openstor.ChecksumXXHash128,
 	} {
 		if os.Getenv("MINT_NO_FULL_OBJECT") != "" && cs.FullObjectRequested() {
 			continue
 		}
 		objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 		_, err = c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(b), int64(len(b)),
-			minio.PutObjectOptions{DisableMultipart: true, Checksum: cs})
+			openstor.PutObjectOptions{DisableMultipart: true, Checksum: cs})
 		if err != nil {
 			if ignore2026ChecksumError(cs, err) {
 				logIgnored(testName, function, args, startTime, "server does not support "+cs.String())
@@ -14295,7 +14295,7 @@ func testListObjectsChecksums() {
 		}
 		want[objectName] = expect{
 			cs:    cs,
-			mode:  minio.ChecksumFullObjectMode.String(),
+			mode:  openstor.ChecksumFullObjectMode.String(),
 			value: cs.ChecksumBytes(b).Encoded(),
 		}
 	}
@@ -14309,18 +14309,18 @@ func testListObjectsChecksums() {
 	}
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 	mpInfo, err := c.PutObject(context.Background(), bucketName, objectName, bytes.NewReader(mpBuf), int64(len(mpBuf)),
-		minio.PutObjectOptions{PartSize: 5 * humanize.MiByte, Checksum: minio.ChecksumSHA256})
+		openstor.PutObjectOptions{PartSize: 5 * humanize.MiByte, Checksum: openstor.ChecksumSHA256})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject failed", err)
 		return
 	}
 	want[objectName] = expect{
-		cs:    minio.ChecksumSHA256,
-		mode:  minio.ChecksumCompositeMode.String(),
+		cs:    openstor.ChecksumSHA256,
+		mode:  openstor.ChecksumCompositeMode.String(),
 		value: mpInfo.ChecksumSHA256,
 	}
 
-	for _, opts := range []minio.ListObjectsOptions{
+	for _, opts := range []openstor.ListObjectsOptions{
 		{Recursive: true},
 		{Recursive: true, UseV1: true},
 		{Recursive: true, WithVersions: true},
@@ -14414,7 +14414,7 @@ func testListUnsorted() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -14429,7 +14429,7 @@ func testListUnsorted() {
 		reader := getDataReader("datafile-1-b")
 		defer reader.Close()
 		_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize),
-			minio.PutObjectOptions{
+			openstor.PutObjectOptions{
 				ContentType:  "binary/octet-stream",
 				UserMetadata: map[string]string{"Marker": "unsorted"},
 			})
@@ -14440,7 +14440,7 @@ func testListUnsorted() {
 		expected[objectName] = struct{}{}
 	}
 
-	testList := func(opts minio.ListObjectsOptions, wantMetadata bool) {
+	testList := func(opts openstor.ListObjectsOptions, wantMetadata bool) {
 		found := make(map[string]struct{})
 		for objInfo := range c.ListUnsorted(context.Background(), bucketName, opts) {
 			if objInfo.Err != nil {
@@ -14463,15 +14463,15 @@ func testListUnsorted() {
 		}
 	}
 
-	testList(minio.ListObjectsOptions{Prefix: "unsorted/", Recursive: true}, false)
+	testList(openstor.ListObjectsOptions{Prefix: "unsorted/", Recursive: true}, false)
 	// MaxKeys smaller than the number of objects exercises the positional
 	// continuation token of an unsorted listing.
-	testList(minio.ListObjectsOptions{Prefix: "unsorted/", Recursive: true, MaxKeys: 3}, false)
-	testList(minio.ListObjectsOptions{Prefix: "unsorted/", Recursive: true, WithMetadata: true}, true)
+	testList(openstor.ListObjectsOptions{Prefix: "unsorted/", Recursive: true, MaxKeys: 3}, false)
+	testList(openstor.ListObjectsOptions{Prefix: "unsorted/", Recursive: true, WithMetadata: true}, true)
 
 	// Unsorted listing is only supported on ListObjects V2 and has no key
 	// ordering to start after.
-	rejected := []minio.ListObjectsOptions{
+	rejected := []openstor.ListObjectsOptions{
 		{Recursive: true, UseV1: true},
 		{Recursive: true, WithVersions: true},
 		{Recursive: true, StartAfter: "unsorted/object-1"},
@@ -14485,7 +14485,7 @@ func testListUnsorted() {
 			}
 			gotErr = objInfo.Err
 		}
-		if minio.ToErrorResponse(gotErr).Code != minio.InvalidArgument {
+		if openstor.ToErrorResponse(gotErr).Code != openstor.InvalidArgument {
 			logError(testName, function, args, startTime, "", "ListUnsorted did not reject an unsupported option with InvalidArgument", gotErr)
 			return
 		}
@@ -14518,7 +14518,7 @@ func testCors() {
 	bucketName := os.Getenv("MINIO_GO_TEST_BUCKET_CORS")
 	if bucketName == "" {
 		bucketName = randString(60, rand.NewSource(time.Now().UnixNano()), "minio-go-test-")
-		err = c.MakeBucket(ctx, bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+		err = c.MakeBucket(ctx, bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 		if err != nil {
 			logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 			return
@@ -14542,7 +14542,7 @@ func testCors() {
 	objectName := randString(60, rand.NewSource(time.Now().UnixNano()), "")
 	args["objectName"] = objectName
 
-	_, err = c.PutObject(ctx, bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{ContentType: "binary/octet-stream"})
+	_, err = c.PutObject(ctx, bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{ContentType: "binary/octet-stream"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "PutObject call failed", err)
 		return
@@ -15243,7 +15243,7 @@ func testCorsSetGetDelete() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(ctx, bucketName, minio.MakeBucketOptions{Region: "us-east-1"})
+	err = c.MakeBucket(ctx, bucketName, openstor.MakeBucketOptions{Region: "us-east-1"})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -15333,7 +15333,7 @@ func testRemoveObjects() {
 	args["objectName"] = objectName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -15343,7 +15343,7 @@ func testRemoveObjects() {
 	reader := getDataReader("datafile-129-MB")
 	defer reader.Close()
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Error uploading object", err)
 		return
@@ -15354,14 +15354,14 @@ func testRemoveObjects() {
 	reader = getDataReader("datafile-10-kB")
 	defer reader.Close()
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Error uploading object", err)
 	}
 
 	t := time.Date(2030, time.April, 25, 14, 0, 0, 0, time.UTC)
-	m := minio.RetentionMode(minio.Governance)
-	opts := minio.PutObjectRetentionOptions{
+	m := openstor.RetentionMode(openstor.Governance)
+	opts := openstor.PutObjectRetentionOptions{
 		GovernanceBypass: false,
 		RetainUntilDate:  &t,
 		Mode:             &m,
@@ -15372,12 +15372,12 @@ func testRemoveObjects() {
 		return
 	}
 
-	objectsCh := make(chan minio.ObjectInfo)
+	objectsCh := make(chan openstor.ObjectInfo)
 	// Send object names that are needed to be removed to objectsCh
 	go func() {
 		defer close(objectsCh)
 		// List all objects from a bucket-name with a matching prefix.
-		for object := range c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{UseV1: true, Recursive: true}) {
+		for object := range c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{UseV1: true, Recursive: true}) {
 			if object.Err != nil {
 				logError(testName, function, args, startTime, "", "Error listing objects", object.Err)
 				return
@@ -15386,7 +15386,7 @@ func testRemoveObjects() {
 		}
 	}()
 
-	for rErr := range c.RemoveObjects(context.Background(), bucketName, objectsCh, minio.RemoveObjectsOptions{}) {
+	for rErr := range c.RemoveObjects(context.Background(), bucketName, objectsCh, openstor.RemoveObjectsOptions{}) {
 		// Error is expected here because Retention is set on the object
 		// and RemoveObjects is called without Bypass Governance
 		if rErr.Err == nil {
@@ -15395,13 +15395,13 @@ func testRemoveObjects() {
 		}
 	}
 
-	objectsCh1 := make(chan minio.ObjectInfo)
+	objectsCh1 := make(chan openstor.ObjectInfo)
 
 	// Send object names that are needed to be removed to objectsCh
 	go func() {
 		defer close(objectsCh1)
 		// List all objects from a bucket-name with a matching prefix.
-		for object := range c.ListObjects(context.Background(), bucketName, minio.ListObjectsOptions{UseV1: true, Recursive: true}) {
+		for object := range c.ListObjects(context.Background(), bucketName, openstor.ListObjectsOptions{UseV1: true, Recursive: true}) {
 			if object.Err != nil {
 				logError(testName, function, args, startTime, "", "Error listing objects", object.Err)
 				return
@@ -15410,7 +15410,7 @@ func testRemoveObjects() {
 		}
 	}()
 
-	opts1 := minio.RemoveObjectsOptions{
+	opts1 := openstor.RemoveObjectsOptions{
 		GovernanceBypass: true,
 	}
 
@@ -15455,7 +15455,7 @@ func testRemoveObjectsIter() {
 	args["objectName"] = objectName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
@@ -15465,7 +15465,7 @@ func testRemoveObjectsIter() {
 	reader := getDataReader("datafile-129-MB")
 	defer reader.Close()
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Error uploading object", err)
 		return
@@ -15476,14 +15476,14 @@ func testRemoveObjectsIter() {
 	reader = getDataReader("datafile-10-kB")
 	defer reader.Close()
 
-	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), minio.PutObjectOptions{})
+	_, err = c.PutObject(context.Background(), bucketName, objectName, reader, int64(bufSize), openstor.PutObjectOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Error uploading object", err)
 	}
 
 	t := time.Date(2030, time.April, 25, 14, 0, 0, 0, time.UTC)
-	m := minio.RetentionMode(minio.Governance)
-	opts := minio.PutObjectRetentionOptions{
+	m := openstor.RetentionMode(openstor.Governance)
+	opts := openstor.PutObjectRetentionOptions{
 		GovernanceBypass: false,
 		RetainUntilDate:  &t,
 		Mode:             &m,
@@ -15494,11 +15494,11 @@ func testRemoveObjectsIter() {
 		return
 	}
 
-	objectsIter := c.ListObjectsIter(context.Background(), bucketName, minio.ListObjectsOptions{
+	objectsIter := c.ListObjectsIter(context.Background(), bucketName, openstor.ListObjectsOptions{
 		WithVersions: true,
 		Recursive:    true,
 	})
-	results, err := c.RemoveObjectsWithIter(context.Background(), bucketName, objectsIter, minio.RemoveObjectsOptions{})
+	results, err := c.RemoveObjectsWithIter(context.Background(), bucketName, objectsIter, openstor.RemoveObjectsOptions{})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "Error sending delete request", err)
 		return
@@ -15513,8 +15513,8 @@ func testRemoveObjectsIter() {
 		return
 	}
 
-	objectsIter = c.ListObjectsIter(context.Background(), bucketName, minio.ListObjectsOptions{UseV1: true, Recursive: true})
-	results, err = c.RemoveObjectsWithIter(context.Background(), bucketName, objectsIter, minio.RemoveObjectsOptions{
+	objectsIter = c.ListObjectsIter(context.Background(), bucketName, openstor.ListObjectsOptions{UseV1: true, Recursive: true})
+	results, err = c.RemoveObjectsWithIter(context.Background(), bucketName, objectsIter, openstor.RemoveObjectsOptions{
 		GovernanceBypass: true,
 	})
 	if err != nil {
@@ -15560,14 +15560,14 @@ func testGetBucketTagging() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
 	}
 
 	_, err = c.GetBucketTagging(context.Background(), bucketName)
-	if minio.ToErrorResponse(err).Code != minio.NoSuchTagSet {
+	if openstor.ToErrorResponse(err).Code != openstor.NoSuchTagSet {
 		logError(testName, function, args, startTime, "", "Invalid error from server failed", err)
 		return
 	}
@@ -15602,14 +15602,14 @@ func testSetBucketTagging() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
 	}
 
 	_, err = c.GetBucketTagging(context.Background(), bucketName)
-	if minio.ToErrorResponse(err).Code != minio.NoSuchTagSet {
+	if openstor.ToErrorResponse(err).Code != openstor.NoSuchTagSet {
 		logError(testName, function, args, startTime, "", "Invalid error from server", err)
 		return
 	}
@@ -15674,14 +15674,14 @@ func testRemoveBucketTagging() {
 	args["bucketName"] = bucketName
 
 	// Make a new bucket.
-	err = c.MakeBucket(context.Background(), bucketName, minio.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
+	err = c.MakeBucket(context.Background(), bucketName, openstor.MakeBucketOptions{Region: "us-east-1", ObjectLocking: true})
 	if err != nil {
 		logError(testName, function, args, startTime, "", "MakeBucket failed", err)
 		return
 	}
 
 	_, err = c.GetBucketTagging(context.Background(), bucketName)
-	if minio.ToErrorResponse(err).Code != minio.NoSuchTagSet {
+	if openstor.ToErrorResponse(err).Code != openstor.NoSuchTagSet {
 		logError(testName, function, args, startTime, "", "Invalid error from server", err)
 		return
 	}
@@ -15722,7 +15722,7 @@ func testRemoveBucketTagging() {
 	}
 
 	_, err = c.GetBucketTagging(context.Background(), bucketName)
-	if minio.ToErrorResponse(err).Code != minio.NoSuchTagSet {
+	if openstor.ToErrorResponse(err).Code != openstor.NoSuchTagSet {
 		logError(testName, function, args, startTime, "", "Invalid error from server", err)
 		return
 	}
@@ -15746,24 +15746,24 @@ func mustParseBool(str string) bool {
 }
 
 // wantChecksums is a map of expected checksums for an object.
-type wantChecksums map[minio.ChecksumType]string
+type wantChecksums map[openstor.ChecksumType]string
 
 // cmpChecksum compares the checksums of an object against expected values.
-func cmpChecksum(oi minio.ObjectInfo, chksums wantChecksums) error {
-	if oi.ChecksumCRC64NVME != chksums[minio.ChecksumCRC64NVME] {
-		return fmt.Errorf("Checksum mismatch for CRC64NVME, want: %s, got: %s", chksums[minio.ChecksumCRC64NVME], oi.ChecksumCRC64NVME)
+func cmpChecksum(oi openstor.ObjectInfo, chksums wantChecksums) error {
+	if oi.ChecksumCRC64NVME != chksums[openstor.ChecksumCRC64NVME] {
+		return fmt.Errorf("Checksum mismatch for CRC64NVME, want: %s, got: %s", chksums[openstor.ChecksumCRC64NVME], oi.ChecksumCRC64NVME)
 	}
-	if oi.ChecksumCRC32C != chksums[minio.ChecksumCRC32C] {
-		return fmt.Errorf("Checksum mismatch for CRC32C, want: %s, got: %s", chksums[minio.ChecksumCRC32C], oi.ChecksumCRC32C)
+	if oi.ChecksumCRC32C != chksums[openstor.ChecksumCRC32C] {
+		return fmt.Errorf("Checksum mismatch for CRC32C, want: %s, got: %s", chksums[openstor.ChecksumCRC32C], oi.ChecksumCRC32C)
 	}
-	if oi.ChecksumCRC32 != chksums[minio.ChecksumCRC32] {
-		return fmt.Errorf("Checksum mismatch for CRC32, want: %s, got: %s", chksums[minio.ChecksumCRC32], oi.ChecksumCRC32)
+	if oi.ChecksumCRC32 != chksums[openstor.ChecksumCRC32] {
+		return fmt.Errorf("Checksum mismatch for CRC32, want: %s, got: %s", chksums[openstor.ChecksumCRC32], oi.ChecksumCRC32)
 	}
-	if oi.ChecksumSHA1 != chksums[minio.ChecksumSHA1] {
-		return fmt.Errorf("Checksum mismatch for SHA1, want: %s, got: %s", chksums[minio.ChecksumSHA1], oi.ChecksumSHA1)
+	if oi.ChecksumSHA1 != chksums[openstor.ChecksumSHA1] {
+		return fmt.Errorf("Checksum mismatch for SHA1, want: %s, got: %s", chksums[openstor.ChecksumSHA1], oi.ChecksumSHA1)
 	}
-	if oi.ChecksumSHA256 != chksums[minio.ChecksumSHA256] {
-		return fmt.Errorf("Checksum mismatch for SHA256, want: %s, got: %s", chksums[minio.ChecksumSHA256], oi.ChecksumSHA256)
+	if oi.ChecksumSHA256 != chksums[openstor.ChecksumSHA256] {
+		return fmt.Errorf("Checksum mismatch for SHA256, want: %s, got: %s", chksums[openstor.ChecksumSHA256], oi.ChecksumSHA256)
 	}
 	return nil
 }

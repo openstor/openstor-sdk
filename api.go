@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"bytes"
@@ -39,13 +39,13 @@ import (
 	"time"
 
 	"github.com/dustin/go-humanize"
-	md5simd "github.com/soulteary/otterio-kits/md5-simd"
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
-	"github.com/soulteary/otterio-sdk/v7/pkg/kvcache"
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
-	"github.com/soulteary/otterio-sdk/v7/pkg/set"
-	"github.com/soulteary/otterio-sdk/v7/pkg/signer"
-	"github.com/soulteary/otterio-sdk/v7/pkg/singleflight"
+	md5simd "github.com/openstor/openstor-kits/md5-simd"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8/pkg/kvcache"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/set"
+	"github.com/openstor/openstor-sdk/v8/pkg/signer"
+	"github.com/openstor/openstor-sdk/v8/pkg/singleflight"
 	"golang.org/x/net/publicsuffix"
 )
 
@@ -113,15 +113,6 @@ type Client struct {
 	// Upload limits enforced before sending a request. Always read through
 	// its accessors, which resolve zero fields to the S3 defaults.
 	limits UploadLimits
-
-	// RDMA dispatch state. rdmaEnabled mirrors Options.EnableRDMA;
-	// the rest are only touched by rdma.go (built with -tags=rdma) but
-	// have to live on the struct so the stub and the tagged build share
-	// one shape.
-	rdmaEnabled bool
-	rdmaOnce    sync.Once         //nolint:unused
-	rdmaHandle  *rdmaClientHandle //nolint:unused
-	rdmaInitErr error             //nolint:unused
 }
 
 // Options for New method
@@ -170,11 +161,6 @@ type Options struct {
 	// Set to 1 to disable retries.
 	MaxRetries int
 
-	// EnableRDMA causes PutObject / GetObject to dispatch to libminiocpp.so
-	// when the caller supplies PutObjectOptions.RDMABuffer / GetObjectOptions.RDMABuffer.
-	// No-op unless built with -tags=rdma.
-	EnableRDMA bool
-
 	// UploadLimits overrides the upload limits the client enforces before
 	// sending a request. Leave nil, or leave individual fields zero, to use
 	// Amazon S3's limits.
@@ -183,8 +169,8 @@ type Options struct {
 
 // Global constants.
 const (
-	libraryName    = "otterio-sdk"
-	libraryVersion = "v7.3.5"
+	libraryName    = "openstor-sdk"
+	libraryVersion = "v8.0.0"
 )
 
 // User Agent should always following the below style.
@@ -192,7 +178,7 @@ const (
 //
 //	OtterIO (OS; ARCH) LIB/VER APP/VER
 const (
-	libraryUserAgentPrefix = "OtterIO (" + runtime.GOOS + "; " + runtime.GOARCH + ") "
+	libraryUserAgentPrefix = "OpenStor (" + runtime.GOOS + "; " + runtime.GOARCH + ") "
 	libraryUserAgent       = libraryUserAgentPrefix + libraryName + "/" + libraryVersion
 )
 
@@ -206,7 +192,7 @@ const (
 	BucketLookupPath
 )
 
-// New - instantiate minio client with options
+// New instantiates an OpenStor client with options
 func New(endpoint string, opts *Options) (*Client, error) {
 	if opts == nil {
 		return nil, errors.New("no options provided")
@@ -334,7 +320,6 @@ func privateNew(endpoint string, opts *Options) (*Client, error) {
 	}
 
 	clnt.trailingHeaderSupport = opts.TrailingHeaders && clnt.overrideSignerType.IsV4()
-	clnt.rdmaEnabled = opts.EnableRDMA
 
 	// Sets bucket lookup style, whether server accepts DNS or Path lookup. Default is Auto - determined
 	// by the SDK. When Auto is specified, DNS lookup is used for Amazon/Google cloud endpoints and Path for all other endpoints.
@@ -1030,17 +1015,11 @@ func (c *Client) newRequest(ctx context.Context, method string, metadata request
 			return nil, errInvalidArgument("Presigned URLs cannot be generated with anonymous credentials.")
 		}
 		if metadata.extraPresignHeader != nil {
-			if signerType.IsV2() {
-				return nil, errInvalidArgument("Extra signed headers for Presign with Signature V2 is not supported.")
-			}
 			for k, v := range metadata.extraPresignHeader {
 				req.Header.Set(k, v[0])
 			}
 		}
-		if signerType.IsV2() {
-			// Presign URL with signature v2.
-			req = signer.PreSignV2(*req, accessKeyID, secretAccessKey, metadata.expires, isVirtualHost)
-		} else if signerType.IsV4() {
+		if signerType.IsV4() {
 			// Presign URL with signature v4.
 			if s3utils.IsAmazonOutpostsEndpoint(*c.endpointURL) {
 				req = signer.PreSignV4Outposts(*req, accessKeyID, secretAccessKey, sessionToken, location, metadata.expires)
@@ -1092,9 +1071,6 @@ func (c *Client) newRequest(ctx context.Context, method string, metadata request
 	}
 
 	switch {
-	case signerType.IsV2():
-		// Add signature version '2' authorization header.
-		req = signer.SignV2(*req, accessKeyID, secretAccessKey, isVirtualHost)
 	case metadata.streamSha256 && !c.secure:
 		if len(metadata.trailer) > 0 {
 			req.Trailer = metadata.trailer

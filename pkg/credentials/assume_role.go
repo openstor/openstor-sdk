@@ -31,7 +31,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/signer"
+	"github.com/openstor/openstor-sdk/v8/pkg/signer"
 )
 
 // AssumeRoleResponse contains the result of successful AssumeRole request.

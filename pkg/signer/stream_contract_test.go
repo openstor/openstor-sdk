@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	md5simd "github.com/soulteary/otterio-kits/md5-simd"
+	md5simd "github.com/openstor/openstor-kits/md5-simd"
 )
 
 func TestUnsignedStreamingWritesPayloadAndChecksumTrailer(t *testing.T) {

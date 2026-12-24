@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"context"
@@ -25,8 +25,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/policy"
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/policy"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
 )
 
 // SetCannedBucketPolicy sets a canned (predefined) access policy on a bucket.

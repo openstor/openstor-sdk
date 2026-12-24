@@ -15,14 +15,14 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"context"
 	"io"
 	"net/http"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/encrypt"
+	"github.com/openstor/openstor-sdk/v8/pkg/encrypt"
 )
 
 // Core - Inherits Client and adds new methods to expose the low level S3 APIs.

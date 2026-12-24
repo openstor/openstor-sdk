@@ -967,69 +967,32 @@ aws_secret_access_key = credsSecret
 	})
 }
 
-func TestFileMinioClient(t *testing.T) {
+func TestFileOpenStorClient(t *testing.T) {
 	os.Clearenv()
-
-	creds := NewFileMinioClient("config.json.sample", "")
-	credValues, err := creds.GetWithContext(defaultCredContext)
+	provider := &FileOpenStorClient{}
+	t.Setenv("OPENSTOR_SHARED_CREDENTIALS_FILE", "config.json.sample")
+	credValues, err := New(provider).GetWithContext(defaultCredContext)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	if credValues.AccessKeyID != "accessKey" {
-		t.Errorf("Expected 'accessKey', got %s'", credValues.AccessKeyID)
+	if credValues.AccessKeyID != "accessKey" || credValues.SecretAccessKey != "secret" || credValues.SignerType != SignatureV4 {
+		t.Errorf("unexpected default file credentials: %+v", credValues)
 	}
-	if credValues.SecretAccessKey != "secret" {
-		t.Errorf("Expected 'secret', got %s'", credValues.SecretAccessKey)
-	}
-	if credValues.SignerType != SignatureV4 {
-		t.Errorf("Expected 'S3v4', got %s'", credValues.SignerType)
-	}
-
 	os.Clearenv()
-	t.Setenv("MINIO_ALIAS", "play")
-
-	creds = NewFileMinioClient("config.json.sample", "")
+	t.Setenv("OPENSTOR_ALIAS", "play")
+	creds := NewFileOpenStorClient("config.json.sample", "")
 	credValues, err = creds.GetWithContext(defaultCredContext)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	if credValues.AccessKeyID != "Q3AM3UQ867SPQQA43P2F" {
-		t.Errorf("Expected 'Q3AM3UQ867SPQQA43P2F', got %s'", credValues.AccessKeyID)
+	if credValues.AccessKeyID != "Q3AM3UQ867SPQQA43P2F" || credValues.SignerType != SignatureV4 {
+		t.Errorf("unexpected play credentials: %+v", credValues)
 	}
-	if credValues.SecretAccessKey != "zuf+tfteSlswRu7BJ86wekitnifILbZam1KYY3TG" {
-		t.Errorf("Expected 'zuf+tfteSlswRu7BJ86wekitnifILbZam1KYY3TG', got %s'", credValues.SecretAccessKey)
-	}
-	if credValues.SignerType != SignatureV2 {
-		t.Errorf("Expected 'S3v2', got %s'", credValues.SignerType)
-	}
-
 	os.Clearenv()
-
-	creds = NewFileMinioClient("config.json.sample", "play")
-	credValues, err = creds.GetWithContext(defaultCredContext)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if credValues.AccessKeyID != "Q3AM3UQ867SPQQA43P2F" {
-		t.Errorf("Expected 'Q3AM3UQ867SPQQA43P2F', got %s'", credValues.AccessKeyID)
-	}
-	if credValues.SecretAccessKey != "zuf+tfteSlswRu7BJ86wekitnifILbZam1KYY3TG" {
-		t.Errorf("Expected 'zuf+tfteSlswRu7BJ86wekitnifILbZam1KYY3TG', got %s'", credValues.SecretAccessKey)
-	}
-	if credValues.SignerType != SignatureV2 {
-		t.Errorf("Expected 'S3v2', got %s'", credValues.SignerType)
-	}
-
-	creds = NewFileMinioClient("non-existent.json", "play")
+	creds = NewFileOpenStorClient("non-existent.json", "play")
 	_, err = creds.GetWithContext(defaultCredContext)
-	if !os.IsNotExist(err) {
-		t.Errorf("Expected open non-existent.json: no such file or directory, got %s", err)
-	}
-	if !creds.IsExpired() {
-		t.Error("Should be expired if not loaded")
+	if !os.IsNotExist(err) || !creds.IsExpired() {
+		t.Errorf("expected missing-file error and expired provider, got %v", err)
 	}
 }
 

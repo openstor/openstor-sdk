@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"bytes"
@@ -26,8 +26,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
-	"github.com/soulteary/otterio-sdk/v7/pkg/policy"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8/pkg/policy"
 )
 
 func TestSuccessStatusIncludesAccepted(t *testing.T) {
@@ -199,15 +199,11 @@ func TestSignatureType(t *testing.T) {
 	if !clnt.overrideSignerType.IsV4() {
 		t.Fatal("Error")
 	}
-	clnt.overrideSignerType = credentials.SignatureV2
-	if !clnt.overrideSignerType.IsV2() {
-		t.Fatal("Error")
-	}
-	if clnt.overrideSignerType.IsV4() {
-		t.Fatal("Error")
-	}
 	clnt.overrideSignerType = credentials.SignatureV4
 	if !clnt.overrideSignerType.IsV4() {
+		t.Fatal("Error")
+	}
+	if clnt.overrideSignerType.IsAnonymous() {
 		t.Fatal("Error")
 	}
 }

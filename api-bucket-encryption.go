@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"bytes"
@@ -23,8 +23,8 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
-	"github.com/soulteary/otterio-sdk/v7/pkg/sse"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/sse"
 )
 
 // SetBucketEncryption sets the default encryption configuration on an existing bucket.

@@ -15,14 +15,14 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/encrypt"
+	"github.com/openstor/openstor-sdk/v8/pkg/encrypt"
 )
 
 func TestPostPolicySetExpires(t *testing.T) {
@@ -412,8 +412,7 @@ func TestPostPolicySetEncryption(t *testing.T) {
 			sseType: "SSE-S3",
 			keyID:   "my-key-id",
 			want: map[string]string{
-				"X-Amz-Server-Side-Encryption":                "aws:kms",
-				"X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id": "my-key-id",
+				"X-Amz-Server-Side-Encryption": "AES256",
 			},
 		},
 		{
@@ -435,10 +434,7 @@ func TestPostPolicySetEncryption(t *testing.T) {
 			var err error
 			switch tt.sseType {
 			case "SSE-S3":
-				sse, err = encrypt.NewSSEKMS(tt.keyID, nil)
-				if err != nil {
-					t.Fatalf("Failed to create SSE-KMS: %v", err)
-				}
+				sse = encrypt.NewSSE()
 			case "SSE-C":
 				sse, err = encrypt.NewSSEC([]byte("my-secret-key1234567890abcdefghi"))
 				if err != nil {

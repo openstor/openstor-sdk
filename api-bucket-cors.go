@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"bytes"
@@ -22,8 +22,8 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/cors"
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/cors"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
 )
 
 // SetBucketCors sets the Cross-Origin Resource Sharing (CORS) configuration for the bucket.

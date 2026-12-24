@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"fmt"
@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/cors"
+	"github.com/openstor/openstor-sdk/v8/pkg/cors"
 )
 
 func TestBucketCORSWritesReadsAndRemovesRules(t *testing.T) {

@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"context"
@@ -25,7 +25,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
 )
 
 // Object annotations are named payloads (1 byte to 1 MiB of UTF-8 text)

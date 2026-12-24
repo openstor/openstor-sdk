@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"bytes"

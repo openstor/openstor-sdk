@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/notification"
+	"github.com/openstor/openstor-sdk/v8/pkg/notification"
 )
 
 func TestBucketNotificationStreamsEventsAndIgnoresPings(t *testing.T) {

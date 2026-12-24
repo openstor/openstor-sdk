@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"bytes"
@@ -26,8 +26,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/lifecycle"
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/lifecycle"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
 )
 
 // SetBucketLifecycle set the lifecycle on an existing bucket.

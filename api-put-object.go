@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"bytes"
@@ -28,11 +28,10 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unsafe"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/encrypt"
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
-	"github.com/soulteary/otterio-sdk/v7/pkg/tags"
+	"github.com/openstor/openstor-sdk/v8/pkg/encrypt"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/tags"
 	"golang.org/x/net/http/httpguts"
 )
 
@@ -112,19 +111,12 @@ type PutObjectOptions struct {
 	ConcurrentStreamParts bool
 	Internal              AdvancedPutOptions
 
-	// RDMABuffer, when non-nil and Options.EnableRDMA=true, selects the RDMA
-	// path via libminiocpp.so. Must reference RDMABufferSize contiguous bytes.
-	// When set, the reader / size args to PutObject are ignored.
-	RDMABuffer     unsafe.Pointer
-	RDMABufferSize int
-
 	customHeaders http.Header
 }
 
 // SetMatchETag makes a write conditional on the current object's ETag matching
 // etag. The condition is sent on both single PUT and multipart completion.
 // Use "*" to require an existing object. Support depends on the server.
-// RDMA uploads reject this option.
 func (opts *PutObjectOptions) SetMatchETag(etag string) {
 	if opts.customHeaders == nil {
 		opts.customHeaders = http.Header{}
@@ -139,7 +131,6 @@ func (opts *PutObjectOptions) SetMatchETag(etag string) {
 // SetMatchETagExcept makes a write conditional on the current object's ETag not
 // matching etag. The condition is sent on both single PUT and multipart completion.
 // Use "*" to require that the object does not exist. Support depends on the server.
-// RDMA uploads reject this option.
 func (opts *PutObjectOptions) SetMatchETagExcept(etag string) {
 	if opts.customHeaders == nil {
 		opts.customHeaders = http.Header{}
@@ -290,8 +281,6 @@ func (opts PutObjectOptions) validate(c *Client) (err error) {
 		switch {
 		case !c.trailingHeaderSupport:
 			return errInvalidArgument("Checksum requires Client with TrailingHeaders enabled")
-		case c.overrideSignerType.IsV2():
-			return errInvalidArgument("Checksum cannot be used with v2 signatures")
 		case s3utils.IsGoogleEndpoint(*c.endpointURL):
 			return errInvalidArgument("Checksum cannot be used with GCS endpoints")
 		}
@@ -334,25 +323,6 @@ func (a completedParts) Less(i, j int) bool { return a[i].PartNumber < a[j].Part
 func (c *Client) PutObject(ctx context.Context, bucketName, objectName string, reader io.Reader, size int64,
 	opts PutObjectOptions,
 ) (info UploadInfo, err error) {
-	if opts.RDMABuffer != nil && c.rdmaEnabled {
-		// The native upload API cannot forward destination conditions. Reject
-		// their presence, including malformed empty values, before any transfer
-		// rather than silently turning a conditional write into an overwrite.
-		for name := range opts.customHeaders {
-			if strings.EqualFold(name, "If-Match") || strings.EqualFold(name, "If-None-Match") {
-				return UploadInfo{}, errInvalidArgument("RDMA uploads do not support conditional writes")
-			}
-		}
-		// A reader alongside the buffer means stream it: libminiocpp pins one
-		// part at a time rather than the whole object, so this carries objects
-		// past the 4 GiB an RDMA descriptor can address and does not ask the
-		// caller to pin the object's size. Without a reader the buffer already
-		// holds the object and goes out in a single transfer.
-		if reader != nil {
-			return c.putObjectRDMAStream(ctx, bucketName, objectName, reader, size, opts)
-		}
-		return c.putObjectRDMA(ctx, bucketName, objectName, opts)
-	}
 	if size < 0 && opts.DisableMultipart {
 		return UploadInfo{}, errors.New("object size must be provided with disable multipart upload")
 	}
@@ -398,13 +368,6 @@ func (c *Client) PutObject(ctx context.Context, bucketName, objectName string, r
 		if int64(partSize) > maxSinglePut {
 			partSize = uint64(maxSinglePut)
 		}
-	}
-
-	if c.overrideSignerType.IsV2() {
-		if size >= 0 && size < int64(partSize) || opts.DisableMultipart {
-			return c.putObject(ctx, bucketName, objectName, reader, size, opts)
-		}
-		return c.putObjectMultipart(ctx, bucketName, objectName, reader, size, opts)
 	}
 
 	if size < 0 {

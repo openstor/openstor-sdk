@@ -15,13 +15,13 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"context"
 	"net/http"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/s3utils"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
 )
 
 // BucketExists verifies if bucket exists and you have permission to access it. Allows for a Context to

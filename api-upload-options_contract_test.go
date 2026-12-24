@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"net/http"
@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/encrypt"
+	"github.com/openstor/openstor-sdk/v8/pkg/encrypt"
 )
 
 func TestPutObjectOptionsKeepObjectAndReplicationHeadersDistinct(t *testing.T) {

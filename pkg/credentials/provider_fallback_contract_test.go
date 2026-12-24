@@ -107,16 +107,16 @@ func TestIAMUsesLocalContainerTokenFile(t *testing.T) {
 
 func TestFileCredentialAliasSelectionAndChainFallback(t *testing.T) {
 	filename := filepath.Join(t.TempDir(), "config.json")
-	if err := os.WriteFile(filename, []byte(`{"version":"10","aliases":{"archive":{"accessKey":"file-test-id","secretKey":"file-test-secret","api":"S3v2"}}}`), 0o600); err != nil {
+	if err := os.WriteFile(filename, []byte(`{"version":"10","aliases":{"archive":{"accessKey":"file-test-id","secretKey":"file-test-secret","api":"S3v4"}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("MINIO_SHARED_CREDENTIALS_FILE", filename)
-	t.Setenv("MINIO_ALIAS", "archive")
-	missing := &FileMinioClient{Filename: filepath.Join(t.TempDir(), "missing")}
-	file := &FileMinioClient{}
+	t.Setenv("OPENSTOR_SHARED_CREDENTIALS_FILE", filename)
+	t.Setenv("OPENSTOR_ALIAS", "archive")
+	missing := &FileOpenStorClient{Filename: filepath.Join(t.TempDir(), "missing")}
+	file := &FileOpenStorClient{}
 	chain := &Chain{Providers: []Provider{missing, file}}
 	got, err := chain.Retrieve()
-	if err != nil || got.AccessKeyID != "file-test-id" || got.SignerType != SignatureV2 ||
+	if err != nil || got.AccessKeyID != "file-test-id" || got.SignerType != SignatureV4 ||
 		chain.IsExpired() || !missing.IsExpired() || file.IsExpired() {
 		t.Errorf("file alias or fallback state differed, error = %v", err)
 	}

@@ -23,7 +23,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/set"
+	"github.com/openstor/openstor-sdk/v8/pkg/set"
 )
 
 // BucketPolicy - Bucket level policy.

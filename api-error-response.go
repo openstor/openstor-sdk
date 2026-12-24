@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"bytes"
@@ -68,7 +68,7 @@ type ErrorResponse struct {
 //
 // For example:
 //
-//	import s3 "github.com/soulteary/otterio-sdk/v7"
+//	import s3 "github.com/openstor/openstor-sdk/v8"
 //	...
 //	...
 //	reader, stat, err := s3.GetObject(...)
@@ -100,7 +100,7 @@ func (e ErrorResponse) Error() string {
 // Common string for errors to report issue location in unexpected
 // cases.
 const (
-	reportIssue = "Please report this issue at https://github.com/soulteary/otterio-sdk/issues."
+	reportIssue = "Please report this issue at https://github.com/openstor/openstor-sdk/issues."
 )
 
 // xmlDecodeAndBody reads the whole body up to 1MB and

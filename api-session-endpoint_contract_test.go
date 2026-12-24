@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"fmt"
@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 type sessionTestResponse func(*http.Request) (*http.Response, error)
@@ -61,7 +61,6 @@ func TestCreateSessionRejectsUnsupportedCredentialsAndMalformedResponses(t *test
 		code       string
 	}{
 		{"anonymous", "", 0, credentials.NewStaticV4("", "", ""), ""},
-		{"legacy signing", "", 0, credentials.NewStaticV2("test-id", "test-secret", ""), ""},
 		{"denied", "<Error><Code>AccessDenied</Code></Error>", http.StatusForbidden, credentials.NewStaticV4("test-id", "test-secret", ""), "AccessDenied"},
 		{"malformed XML", "<CreateSessionResult>", http.StatusOK, credentials.NewStaticV4("test-id", "test-secret", ""), ""},
 	} {
@@ -118,28 +117,5 @@ func TestPresignedS3URLUsesSelectedAddressingAndAcceleration(t *testing.T) {
 	}
 	if _, err := client.PresignedGetObject(ctx, "bucket.with.dots", key, time.Minute, nil); err == nil {
 		t.Error("transfer acceleration accepted a dotted bucket")
-	}
-}
-
-func TestPresignedVersion2ReturnsLegacyQueryAndRejectsExtraHeaders(t *testing.T) {
-	client, err := New("storage.example.invalid:443", &Options{
-		Creds: credentials.NewStaticV2("test-id", "test-secret", ""), Secure: true, Region: "us-west-2",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	u, err := client.PresignedGetObject(t.Context(), settingsBucket, annotationObject, time.Minute, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := u.Query()
-	if u.Host != "storage.example.invalid" || q.Get("AWSAccessKeyId") != "test-id" ||
-		q.Get("Signature") == "" || q.Get("Expires") == "" {
-		t.Errorf("legacy presigned URL = %s", u)
-	}
-	_, err = client.PresignHeader(t.Context(), http.MethodGet, settingsBucket, annotationObject, time.Minute,
-		nil, http.Header{"Accept": {"application/json"}})
-	if err == nil {
-		t.Error("legacy presigning accepted extra signed headers")
 	}
 }

@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"bytes"
@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
 
 func TestPutObjectRetriesOnlyReplayableBodies(t *testing.T) {
@@ -79,7 +79,7 @@ func TestListBucketsRetriesWithRegionFromErrorResponse(t *testing.T) {
 }
 
 func TestHTTPTraceRedactsAuthorizationForBothSigners(t *testing.T) {
-	for _, version := range []credentials.SignatureType{credentials.SignatureV2, credentials.SignatureV4} {
+	for _, version := range []credentials.SignatureType{credentials.SignatureV4, credentials.SignatureV4} {
 		t.Run(version.String(), func(t *testing.T) {
 			const id = "TRACETESTACCESS"
 			observedAuth := make(chan string, 1)

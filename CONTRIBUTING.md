@@ -1,10 +1,10 @@
-# Contributing to OtterIO SDK
+# Contributing to OpenStor SDK
 
-Submit issues and pull requests to [soulteary/otterio-sdk](https://github.com/soulteary/otterio-sdk). Include the SDK revision, Go version, target server and version, and a small reproduction when reporting a problem. Remove credentials and private data from examples and logs.
+Submit issues and pull requests to [openstor/openstor-sdk](https://github.com/openstor/openstor-sdk). Include the SDK revision, Go version, target server and version, and a small reproduction when reporting a problem. Remove credentials and private data from examples and logs.
 
 ## Local development
 
-Use Go 1.27.4 or newer, as declared in [go.mod](./go.mod). Fork or clone the repository, create a branch, and make a focused change. The SDK module and its helper imports use `github.com/soulteary/otterio-sdk/v7`; the root Go package is still named `minio`.
+Use Go 1.27.5 or newer, as declared in [go.mod](./go.mod). Fork or clone the repository, create a branch, and make a focused change. The SDK module and its helper imports use `github.com/openstor/openstor-sdk/v8`; the root Go package is `openstor`.
 
 The `go.mod` tool directive pins golangci-lint v2.15.0. Keep its transitive dependencies compatible with that release, including `gobwas/glob v0.2.3`, `nishanths/exhaustive v0.15.0`, and `nishanths/predeclared v0.3.0`. Do not upgrade those modules independently without checking the linter APIs. Run `make lint` after updating tool dependencies.
 
@@ -43,11 +43,11 @@ These tests create and remove buckets and objects. Use the S3 API endpoint rathe
 The larger functional suite is a separate program in [functional_tests.go](./functional_tests.go), excluded from normal package builds by the `mint` build constraint. With the environment above set, compile the file directly and run it:
 
 ```sh
-go build -race -o /tmp/otterio-sdk-functional-tests functional_tests.go
-MINT_MODE=full /tmp/otterio-sdk-functional-tests
+go build -race -o /tmp/openstor-sdk-functional-tests functional_tests.go
+MINT_MODE=full /tmp/openstor-sdk-functional-tests
 ```
 
-Do not run that program without `SERVER_ENDPOINT`: it exits before making requests when the endpoint or credentials are absent. The full functional suite contains AWS- and MinIO/AIStor-specific cases; a server that implements basic S3 operations may not implement every case. Default Linux and Windows CI run local tests and eight core operation tests against a pinned OtterIO server. Extended AIStor coverage is a manual workflow requiring a reviewed image digest and the `AISTOR_LICENSE` secret. The [Linux](./.github/workflows/go.yml) and [Windows](./.github/workflows/go-windows.yml) workflows show the current CI server and configuration, including encryption and other features needed by the suite.
+Do not run that program without `SERVER_ENDPOINT`: it exits before making requests when the endpoint or credentials are absent. The full functional suite contains AWS- and MinIO/AIStor-specific cases; a server that implements basic S3 operations may not implement every case. Default Linux and Windows CI run local tests and eight core operation tests against a pinned OpenStor server. Extended AIStor coverage is a manual workflow requiring a reviewed image digest and the `AISTOR_LICENSE` secret. The [Linux](./.github/workflows/go.yml) and [Windows](./.github/workflows/go-windows.yml) workflows show the current CI server and configuration, including encryption and other features needed by the suite.
 
 `make checks` combines lint, package tests, example builds, and functional tests. Its `test` and `functional-test` targets hard-code a TLS server at `localhost:9000` with upstream test credentials, so use the explicit commands above for a different server or credentials.
 

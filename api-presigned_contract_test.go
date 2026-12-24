@@ -1,4 +1,4 @@
-package minio
+package openstor
 
 import (
 	"context"
@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
-	"github.com/soulteary/otterio-sdk/v7/pkg/encrypt"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8/pkg/encrypt"
 )
 
 func localPresignClient(t *testing.T, creds *credentials.Credentials) *Client {
@@ -207,13 +207,13 @@ func checkPostPolicyForm(t *testing.T, form map[string]string) {
 	}
 }
 
-func TestPresignedPostPolicySupportsVersion2AndRejectsAnonymous(t *testing.T) {
+func TestPresignedPostPolicySignsWithV4AndRejectsAnonymous(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		creds     *credentials.Credentials
 		anonymous bool
 	}{
-		{"version 2", credentials.NewStaticV2("access-key", "secret-key", ""), false},
+		{"v4", credentials.NewStaticV4("access-key", "secret-key", ""), false},
 		{"anonymous", credentials.NewStaticV4("", "", ""), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -226,8 +226,8 @@ func TestPresignedPostPolicySupportsVersion2AndRejectsAnonymous(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || signed == nil || form["AWSAccessKeyId"] != "access-key" || form["signature"] == "" || form["policy"] == "" {
-				t.Fatalf("version 2 result = %v, %v, %v", signed, form, err)
+			if err != nil || signed == nil || form["x-amz-algorithm"] != "AWS4-HMAC-SHA256" || form["x-amz-signature"] == "" || form["policy"] == "" {
+				t.Fatalf("v4 result = %v, %v, %v", signed, form, err)
 			}
 		})
 	}

@@ -16,10 +16,6 @@ type stsFixtureConstructor func(string) (*Credentials, error)
 
 func stsFixtureConstructors() map[string]stsFixtureConstructor {
 	return map[string]stsFixtureConstructor{
-		"AssumeRoleWithLDAPIdentity": func(endpoint string) (*Credentials, error) {
-			return NewLDAPIdentity(endpoint, "test-user", "test-password",
-				LDAPIdentityPolicyOpt("fixture policy"), LDAPIdentityExpiryOpt(10*time.Minute), LDAPIdentityConfigNameOpt("directory"))
-		},
 		"AssumeRoleWithWebIdentity": func(endpoint string) (*Credentials, error) {
 			return NewSTSWebIdentity(endpoint, func() (*WebIdentityToken, error) {
 				return &WebIdentityToken{Token: "test-token", Expiry: 600}, nil
@@ -50,10 +46,6 @@ func TestSTSConstructorsPreserveProviderOptions(t *testing.T) {
 				case "AssumeRoleWithWebIdentity":
 					if r.Form.Get("RoleSessionName") == "" || r.Form.Get("Policy") != "fixture policy" {
 						t.Error("web identity role session or policy omitted")
-					}
-				case "AssumeRoleWithLDAPIdentity":
-					if r.Form.Get("ConfigName") != "directory" || r.Form.Get("Policy") != "fixture policy" {
-						t.Error("LDAP identity configuration or policy omitted")
 					}
 				}
 				stsContractResponse(w, action, time.Now().UTC().Add(time.Hour))
@@ -104,13 +96,13 @@ func TestCertificateIdentityOptsApplyToTransportAndRequestedDuration(t *testing.
 	}
 }
 
-func TestFileOCUsesDefaultAliasInConfiguredFileAndRecoversAfterReadError(t *testing.T) {
+func TestFileOpenStorUsesDefaultAliasInConfiguredFileAndRecoversAfterReadError(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
-	t.Setenv("OC_SHARED_CREDENTIALS_FILE", path)
-	t.Setenv("OC_ALIAS", "")
-	provider := &FileOC{}
+	t.Setenv("OPENSTOR_SHARED_CREDENTIALS_FILE", path)
+	t.Setenv("OPENSTOR_ALIAS", "")
+	provider := &FileOpenStorClient{}
 	if _, err := provider.Retrieve(); err == nil || !provider.IsExpired() {
-		t.Error("missing OC file did not leave provider expired")
+		t.Error("missing OpenStor file did not leave provider expired")
 	}
 	const file = `{"version":"10","aliases":{"s3":{"accessKey":"file-test-id","secretKey":"file-test-secret","api":"S3v4"}}}`
 	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
@@ -119,7 +111,7 @@ func TestFileOCUsesDefaultAliasInConfiguredFileAndRecoversAfterReadError(t *test
 	if got, err := provider.RetrieveWithCredContext(&CredContext{Context: t.Context()}); err != nil || got.AccessKeyID != "file-test-id" || provider.IsExpired() {
 		t.Errorf("previously failing provider did not recover: %v", err)
 	}
-	creds := NewFileOC("", "")
+	creds := NewFileOpenStorClient("", "")
 	got, err := creds.Get()
 	if err != nil || got.AccessKeyID != "file-test-id" || got.SignerType != SignatureV4 {
 		t.Errorf("implicit OC file alias did not return credentials: %v", err)

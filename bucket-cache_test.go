@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"bytes"
@@ -28,9 +28,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/soulteary/otterio-sdk/v7/pkg/credentials"
-	"github.com/soulteary/otterio-sdk/v7/pkg/kvcache"
-	"github.com/soulteary/otterio-sdk/v7/pkg/signer"
+	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
+	"github.com/openstor/openstor-sdk/v8/pkg/kvcache"
+	"github.com/openstor/openstor-sdk/v8/pkg/signer"
 )
 
 // Tests validate kvCache operations.
@@ -119,8 +119,6 @@ func TestGetBucketLocationRequest(t *testing.T) {
 			}
 			req.Header.Set("X-Amz-Content-Sha256", contentSha256)
 			req = signer.SignV4(*req, accessKeyID, secretAccessKey, sessionToken, "us-east-1")
-		case signerType.IsV2():
-			req = signer.SignV2(*req, accessKeyID, secretAccessKey, false)
 		}
 
 		return req, nil

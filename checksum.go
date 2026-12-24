@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package minio
+package openstor
 
 import (
 	"crypto/md5"
@@ -35,7 +35,7 @@ import (
 
 	"github.com/cespare/xxhash/v2"
 	"github.com/klauspost/crc32"
-	"github.com/soulteary/otterio-kits/crc64nvme"
+	"github.com/openstor/openstor-kits/crc64nvme"
 	"github.com/zeebo/xxh3"
 )
 
