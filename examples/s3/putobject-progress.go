@@ -24,7 +24,7 @@ import (
 	"context"
 	"log"
 
-	"github.com/cheggaaa/pb"
+	pb "github.com/cheggaaa/pb/v3"
 	"github.com/openstor/openstor-sdk/v8"
 	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 )
@@ -59,11 +59,19 @@ func main() {
 
 	// Progress reader is notified as PutObject makes progress with
 	// the Reads inside.
-	progress := pb.New64(objectInfo.Size)
-	progress.Start()
-	n, err := s3Client.PutObject(context.Background(), "my-bucketname", "my-objectname-progress", reader, objectInfo.Size, openstor.PutObjectOptions{ContentType: "application/octet-stream", Progress: progress})
+	bar := pb.Start64(objectInfo.Size)
+	defer bar.Finish()
+	n, err := s3Client.PutObject(context.Background(), "my-bucketname", "my-objectname-progress", reader, objectInfo.Size, openstor.PutObjectOptions{ContentType: "application/octet-stream", Progress: progressHook{bar: bar}})
 	if err != nil {
 		log.Fatalln(err)
 	}
 	log.Println("Uploaded", "my-objectname", " of size: ", n, "Successfully.")
+}
+
+// progressHook bridges the SDK's progress callback reader to pb/v3.
+type progressHook struct{ bar *pb.ProgressBar }
+
+func (p progressHook) Read(b []byte) (int, error) {
+	p.bar.Add(len(b))
+	return len(b), nil
 }
