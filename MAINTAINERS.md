@@ -1,6 +1,6 @@
 # OpenStor SDK maintainer notes
 
-These notes apply to [openstor/openstor-sdk](https://github.com/openstor/openstor-sdk). Releases of this fork use its repository and maintainer credentials; the upstream MinIO signing keys, accounts, and release pages are not part of this process.
+These notes apply to [openstor/openstor-sdk](https://github.com/openstor/openstor-sdk). Releases of this fork use its repository and maintainer credentials; the upstream project signing keys, accounts, and release pages are not part of this process.
 
 ## Prepare a release
 
@@ -14,4 +14,4 @@ The checked-in [workflows](./.github/workflows) run pull request checks and vuln
 
 ## Attribution
 
-Use your own name and contact information for commits. Keep [LICENSE](./LICENSE), [NOTICE](./NOTICE), and original source copyright headers intact. Do not attribute fork releases or commits to an upstream MinIO account.
+Use your own name and contact information for commits. Keep [LICENSE](./LICENSE), [NOTICE](./NOTICE), and original source copyright headers intact. Do not attribute fork releases or commits to an upstream project account.

@@ -7,7 +7,7 @@
 **S3 兼容对象存储的 Go 客户端**
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
-[![Go](https://img.shields.io/badge/Go-1.27.4%2B-00ADD8.svg?logo=go&logoColor=white)](./go.mod)
+[![Go](https://img.shields.io/badge/Go-1.27.5%2B-00ADD8.svg?logo=go&logoColor=white)](./go.mod)
 [![GitHub](https://img.shields.io/badge/GitHub-openstor%2Fopenstor--sdk-181717.svg?logo=github)](https://github.com/openstor/openstor-sdk)
 
 [English](./README.md) · 简体中文
@@ -16,10 +16,10 @@
 
 OpenStor SDK 是访问 Amazon S3 兼容对象存储的 Go 客户端，可将 [OpenStor](https://github.com/openstor/openstor) 或其他 S3 兼容服务接入 Go 应用，完成存储桶管理、对象上传、下载与预签名访问。
 
-本文档介绍[安装](#安装)与[上传并读回对象](#快速开始上传并读回对象)的完整流程；[API 参考](./docs/API.md)与[示例](#示例与开发)提供更多操作的使用方式。[OpenStor](https://github.com/openstor/openstor) 提供存储服务，[OC](https://github.com/openstor/openstor-cli) 提供命令行操作与管理工具，本仓库提供 Go 客户端库。
+本文档介绍[安装](#安装)与[上传并读回对象](#快速开始上传并读回对象)的完整流程；[API 参考](./docs/API.md)与[示例](#示例与开发)提供更多操作的使用方式。[OpenStor](https://github.com/openstor/openstor) 提供存储服务，[OpenStor CLI](https://github.com/openstor/openstor-cli) 提供命令行操作与管理工具，本仓库提供 Go 客户端库。
 
 > [!IMPORTANT]
-> OpenStor SDK 是独立维护的 [MinIO Go SDK](https://github.com/minio/minio-go) 分支，与 MinIO, Inc. 无关联，也未获得其认可或赞助。上游来源与许可说明见[上游来源与许可证](#上游来源与许可证)，原始版权声明保留在 [NOTICE](./NOTICE) 和源文件中。
+> OpenStor SDK 是独立维护的 upstream Go SDK 分支，与 any upstream project 无关联，也未获得其认可或赞助。上游来源与许可说明见[上游来源与许可证](#上游来源与许可证)，原始版权声明保留在 [NOTICE](./NOTICE) 和源文件中。
 
 ---
 
@@ -27,13 +27,13 @@ OpenStor SDK 是访问 Amazon S3 兼容对象存储的 Go 客户端，可将 [Op
 
 SDK 提供存储桶与对象操作、预签名 URL，以及凭据、加密、事件通知、生命周期和标签等辅助包。具体操作能否使用，取决于目标服务的能力与配置，详见 [API 与兼容性](#api-与兼容性)。
 
-模块路径为 `github.com/openstor/openstor-sdk/v8`，Go 包名仍为 `minio`，示例通过显式别名导入。迁移现有应用时，需要同时更新根模块和 `pkg/credentials`、`pkg/encrypt` 等辅助包的导入路径。
+模块路径为 `github.com/openstor/openstor-sdk/v8`，Go 包名为 `openstor`。迁移现有应用时，需要同时更新根模块和 `pkg/credentials`、`pkg/encrypt` 等辅助包的导入路径。
 
 ---
 
 ## 安装
 
-按照 [go.mod](./go.mod) 的要求，使用 **Go 1.27.4 或更新版本**。新建一个 Go 模块：
+按照 [go.mod](./go.mod) 的要求，使用 **Go 1.27.5 或更新版本**。新建一个 Go 模块：
 
 ```sh
 mkdir openstor-sdk-example
@@ -157,13 +157,13 @@ go run .
 - [凭据提供器](./pkg/credentials)：静态凭据、环境变量、文件、IAM 和 STS。示例使用静态 Signature V4 凭据；临时凭据需要将会话令牌传入 `NewStaticV4` 的第三个参数。
 - [加密](./pkg/encrypt)、[事件通知](./pkg/notification)、[生命周期](./pkg/lifecycle)和[标签](./pkg/tags)辅助包。
 
-S3 操作能否使用，取决于目标服务的能力和配置。API 参考中标为 MinIO/AIStor 扩展的方法来自上游客户端，并不代表 OpenStor 服务端实现了这些功能。请结合 [OpenStor 服务端文档](https://github.com/openstor/openstor/blob/main/README_zh_CN.md#了解更多)，在目标服务上验证应用实际使用的操作。AWS 特有操作也需要对应的 AWS 服务。
+S3 操作能否使用，取决于目标服务的能力和配置。API 参考中标为 继承自上游客户端的扩展 API的方法来自上游客户端，并不代表 OpenStor 服务端实现了这些功能。请结合 [OpenStor 服务端文档](https://github.com/openstor/openstor/blob/main/README_zh_CN.md#文档)，在目标服务上验证应用实际使用的操作。AWS 特有操作也需要对应的 AWS 服务。
 
 ---
 
 ## 示例与开发
 
-完整示例按操作分类列在[英文 README](./README.md#examples)。`examples/s3` 和 `examples/minio` 是独立的 Go 模块，每个示例文件都有自己的 `main` 函数。可用 `make examples` 编译所有示例；运行单个示例前，先修改端点、凭据、存储桶和本地文件路径：
+完整示例按操作分类列在[英文 README](./README.md#examples)。`examples/s3` 和 `examples/openstor` 是独立的 Go 模块，每个示例文件都有自己的 `main` 函数。可用 `make examples` 编译所有示例；运行单个示例前，先修改端点、凭据、存储桶和本地文件路径：
 
 ```sh
 cd examples/s3
@@ -185,16 +185,16 @@ go build ./...
 
 ## 上游来源与许可证
 
-本项目保留了上游的 `minio` Go 包名，以及部分 MinIO 特有 API 名称、协议字段和扩展说明。上游文档可作为背景资料；本分叉的行为请以本仓库的源代码和文档为准。
+本项目保留了部分上游 API 名称、协议字段与扩展说明，以兼容上游 S3 客户端生态。上游文档可作为背景资料；本仓库的行为请以本仓库的源代码和文档为准。
 
-SDK 按 [Apache License, Version 2.0](./LICENSE) 分发，上游署名见 [NOTICE](./NOTICE)。“MinIO” 是 MinIO, Inc. 的商标，此处仅用于说明项目来源；Apache 许可证不授予商标权。
+SDK 按 [Apache License, Version 2.0](./LICENSE) 分发，上游署名见 [NOTICE](./NOTICE)。“OpenStor” 是 any upstream project 的商标，此处仅用于说明项目来源；Apache 许可证不授予商标权。
 
 ## 显式测试与示例配置
 
 原先连接公共演示服务的示例现在要求设置 `S3_ENDPOINT`、`S3_ACCESS_KEY` 和
 `S3_SECRET_KEY`，默认启用 TLS；本地 HTTP 服务使用 `S3_USE_TLS=false`。
 功能测试必须显式提供 `SERVER_ENDPOINT`、`ACCESS_KEY`、`SECRET_KEY`。
-默认 CI 验证固定提交的 OpenStor；完整 AIStor 兼容测试为手动入口。
+默认 CI 验证固定提交的 OpenStor；完整上游兼容测试为手动入口。
 
 `credentials.NewEnvOpenStor()` 先读取 `OPENSTOR_ROOT_USER` / `OPENSTOR_ROOT_PASSWORD`，
 其次读取 `OPENSTOR_ACCESS_KEY` / `OPENSTOR_SECRET_KEY`；只设置一部分时返回错误。

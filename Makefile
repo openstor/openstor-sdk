@@ -24,9 +24,9 @@ test: require-server
 
 examples:
 	@echo "Building s3 examples"
-	@cd ./examples/s3 && $(foreach v,$(wildcard examples/s3/*.go),go build -mod=mod -o ${TMPDIR}/$(basename $(v)) $(notdir $(v)) || exit 1;)
+	@cd ./examples/s3 && $(foreach v,$(wildcard examples/s3/*.go),GOWORK=off go build -o ${TMPDIR}/$(basename $(v)) $(notdir $(v)) || exit 1;)
 	@echo "Building storage extension examples"
-	@cd ./examples/minio && $(foreach v,$(wildcard examples/minio/*.go),go build -mod=mod -o ${TMPDIR}/$(basename $(v)) $(notdir $(v)) || exit 1;)
+	@cd ./examples/openstor && $(foreach v,$(wildcard examples/openstor/*.go),GOWORK=off go build -o ${TMPDIR}/$(basename $(v)) $(notdir $(v)) || exit 1;)
 
 functional-test: require-server
 	@GO111MODULE=on go build -race functional_tests.go

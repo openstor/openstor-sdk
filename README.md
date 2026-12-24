@@ -7,7 +7,7 @@
 **Go Client for S3-Compatible Object Storage**
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
-[![Go](https://img.shields.io/badge/Go-1.27.4%2B-00ADD8.svg?logo=go&logoColor=white)](./go.mod)
+[![Go](https://img.shields.io/badge/Go-1.27.5%2B-00ADD8.svg?logo=go&logoColor=white)](./go.mod)
 [![GitHub](https://img.shields.io/badge/GitHub-openstor%2Fopenstor--sdk-181717.svg?logo=github)](https://github.com/openstor/openstor-sdk)
 
 English · [简体中文](./README_zh_CN.md)
@@ -16,10 +16,10 @@ English · [简体中文](./README_zh_CN.md)
 
 OpenStor SDK is a Go client for Amazon S3 compatible object storage. Connect Go applications to [OpenStor](https://github.com/openstor/openstor) or other S3-compatible services to manage buckets, upload and download objects, and generate presigned URLs.
 
-This README covers [installation](#install) and a complete [upload and read-back example](#quick-start-upload-and-read-an-object). The [API reference](./docs/API.md) and [examples](#examples) cover more operations. [OpenStor](https://github.com/openstor/openstor) provides the storage server, [OC](https://github.com/openstor/openstor-cli) provides command-line operations and administration, and this repository provides the Go client library.
+This README covers [installation](#install) and a complete [upload and read-back example](#quick-start-upload-and-read-an-object). The [API reference](./docs/API.md) and [examples](#examples) cover more operations. [OpenStor](https://github.com/openstor/openstor) provides the storage server, [OpenStor CLI](https://github.com/openstor/openstor-cli) provides command-line operations and administration, and this repository provides the Go client library.
 
 > [!IMPORTANT]
-> OpenStor SDK is an independently maintained fork of [MinIO Go SDK](https://github.com/minio/minio-go). It is **not** affiliated with, endorsed by, or sponsored by MinIO, Inc. See [Upstream and license](#upstream-and-license) for attribution and licensing; original copyright notices are retained in [NOTICE](./NOTICE) and the source files.
+> OpenStor SDK is an independently maintained fork of the upstream Go SDK. It is **not** affiliated with, endorsed by, or sponsored by any upstream project. See [Upstream and license](#upstream-and-license) for attribution and licensing; original copyright notices are retained in [NOTICE](./NOTICE) and the source files.
 
 ---
 
@@ -27,13 +27,13 @@ This README covers [installation](#install) and a complete [upload and read-back
 
 The SDK provides bucket and object operations, presigned URLs, and helper packages for credentials, encryption, notifications, lifecycle rules, and tags. Availability of each operation depends on the target service's features and configuration; see [API reference and compatibility](#api-reference-and-compatibility).
 
-The module path is `github.com/openstor/openstor-sdk/v8`. The Go package name is `openstor`, so examples use an explicit `openstor` package name. When migrating an application, update imports for both the root module and helper packages such as `pkg/credentials` and `pkg/encrypt`.
+The module path is `github.com/openstor/openstor-sdk/v8`. The Go package name is `openstor`. When migrating an application, update imports for both the root module and helper packages such as `pkg/credentials` and `pkg/encrypt`.
 
 ---
 
 ## Install
 
-Use Go **1.27.4 or newer**, as declared in [go.mod](./go.mod), in a Go module:
+Use Go **1.27.5 or newer**, as declared in [go.mod](./go.mod), in a Go module:
 
 ```sh
 mkdir openstor-sdk-example
@@ -157,7 +157,7 @@ The program logs the uploaded object size and prints `Hello from OpenStor SDK!` 
 - [Credentials](./pkg/credentials): static, environment, file, IAM, and STS providers. The example uses static Signature V4 credentials; supply the session token as the third argument to `NewStaticV4` for temporary credentials.
 - [Encryption helpers](./pkg/encrypt), [notifications](./pkg/notification), [lifecycle](./pkg/lifecycle), and [tags](./pkg/tags).
 
-S3 operations depend on the target server's features and configuration. Methods described as MinIO/AIStor extensions in the API reference are inherited client APIs and do not establish OpenStor server support for those features. Check the [OpenStor server documentation](https://github.com/openstor/openstor#further-reading) and validate the operations your application uses against your target server. AWS-specific operations likewise require the corresponding AWS service.
+S3 operations depend on the target server's features and configuration. Methods described as inherited upstream extension APIs in the API reference are inherited client APIs and do not establish OpenStor server support for those features. Check the [OpenStor server documentation](https://github.com/openstor/openstor#documentation) and validate the operations your application uses against your target server. AWS-specific operations likewise require the corresponding AWS service.
 
 ---
 
@@ -204,8 +204,8 @@ server; TLS is the default. Extension examples require support from the target s
 -	[setbucketnotification.go](./examples/s3/setbucketnotification.go)
 -	[getbucketnotification.go](./examples/s3/getbucketnotification.go)
 -	[removeallbucketnotification.go](./examples/s3/removeallbucketnotification.go)
--	[listenbucketnotification.go](./examples/minio/listenbucketnotification.go) (MinIO Extension)
--	[listen-notification.go](./examples/minio/listen-notification.go) (MinIO Extension)
+-	[listenbucketnotification.go](./examples/openstor/listenbucketnotification.go) (upstream extension)
+-	[listen-notification.go](./examples/openstor/listen-notification.go) (upstream extension)
 
 ### File Object Operations
 
@@ -250,7 +250,7 @@ go test -short -race ./...
 go build ./...
 ```
 
-The `examples/s3` and `examples/minio` directories are separate Go modules. They contain independent programs with their own `main` functions. Build them with `make examples`, or run one file from its own directory after editing its endpoint, credentials, bucket, and local file paths:
+The `examples/s3` and `examples/openstor` directories are separate Go modules. They contain independent programs with their own `main` functions. Build them with `make examples`, or run one file from its own directory after editing its endpoint, credentials, bucket, and local file paths:
 
 ```sh
 cd examples/s3
@@ -263,6 +263,6 @@ Do not use `go run .` or `go run *.go` inside these example directories. Most ex
 
 ## Upstream and license
 
-This fork retains the upstream `minio` Go package name and some MinIO-specific API names, protocol fields, and extension descriptions. Upstream documentation is useful background, but the source and documentation in this repository describe this fork.
+This fork retains some upstream API names, protocol fields, and extension descriptions for compatibility with the upstream S3 client ecosystem. Upstream documentation is useful background, but the source and documentation in this repository describe this fork.
 
-The SDK is distributed under the [Apache License, Version 2.0](./LICENSE). See [NOTICE](./NOTICE) for upstream attribution. “MinIO” is a trademark of MinIO, Inc., used here to identify the upstream project; the Apache license does not grant trademark rights.
+The SDK is distributed under the [Apache License, Version 2.0](./LICENSE). See [NOTICE](./NOTICE) for upstream attribution. “OpenStor” is a trademark of any upstream project, used here to identify the upstream project; the Apache license does not grant trademark rights.

@@ -4,7 +4,7 @@
 
 This reference describes the client in this repository. The module path is `github.com/openstor/openstor-sdk/v8`; the Go package name is `openstor`. Use the same module prefix for helper imports such as `pkg/credentials`, `pkg/encrypt`, and `pkg/notification`.
 
-API availability depends on the target server. MinIO/AIStor extension descriptions identify inherited upstream APIs; they do not imply that the OpenStor server implements those extensions. AWS-specific operations require the corresponding AWS service. Check the target server's documentation and test the features your application uses.
+API availability depends on the target server. Inherited upstream extension descriptions identify inherited upstream APIs; they do not imply that the OpenStor server implements those extensions. AWS-specific operations require the corresponding AWS service. Check the target server's documentation and test the features your application uses.
 
 Except for examples with a complete `package main`, snippets assume an initialized `client` and the relevant imports and input values. They are not standalone programs. Network calls accept a context; check operation and reader errors and close returned readers.
 
@@ -115,7 +115,7 @@ func main() {
 
 ## Constructor
 
-<a name="MinIO"></a>
+<a name="OpenStor"></a>
 
 ### New(endpoint string, opts \*Options) (\*Client, error)
 
@@ -137,9 +137,9 @@ Initializes a new client object.
 | `opts.Transport`    | _http.RoundTripper_         | Custom transport for executing HTTP transactions                             |
 | `opts.Region`       | _string_                    | S3 compatible object storage region                                          |
 | `opts.BucketLookup` | _BucketLookupType_          | Bucket lookup type can be one of the following values                        |
-|                     |                             | _minio.BucketLookupDNS_                                                      |
-|                     |                             | _minio.BucketLookupPath_                                                     |
-|                     |                             | _minio.BucketLookupAuto_                                                     |
+|                     |                             | _openstor.BucketLookupDNS_                                                      |
+|                     |                             | _openstor.BucketLookupPath_                                                     |
+|                     |                             | _openstor.BucketLookupAuto_                                                     |
 
 ## Bucket operations
 
@@ -155,7 +155,7 @@ Creates a new bucket.
 | ------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ctx`        | _context.Context_         | Custom context for timeout/cancellation of the call                                                                                                                                                                                         |
 | `bucketName` | _string_                  | Name of the bucket                                                                                                                                                                                                                          |
-| `opts`       | _minio.MakeBucketOptions_ | Bucket options such as `Region` where the bucket is to be created. Default value is us-east-1. Other valid values are listed below. Note: When used with minio server, use the region specified in its config file (defaults to us-east-1). |
+| `opts`       | _openstor.MakeBucketOptions_ | Bucket options such as `Region` where the bucket is to be created. Default value is us-east-1. Other valid values are listed below. Note: When used with openstor server, use the region specified in its config file (defaults to us-east-1). |
 |              |                           | us-east-1                                                                                                                                                                                                                                   |
 |              |                           | us-east-2                                                                                                                                                                                                                                   |
 |              |                           | us-west-1                                                                                                                                                                                                                                   |
@@ -291,7 +291,7 @@ Lists objects in a bucket.
 | :----------- | :------------------------- | :-------------------------------------------------- |
 | `ctx`        | _context.Context_          | Custom context for timeout/cancellation of the call |
 | `bucketName` | _string_                   | Name of the bucket                                  |
-| `opts`       | _minio.ListObjectsOptions_ | Options per to list objects                         |
+| `opts`       | _openstor.ListObjectsOptions_ | Options per to list objects                         |
 
 **Return Value**
 
@@ -338,7 +338,7 @@ Lists objects in a bucket using an iterator. This is a modern Go 1.23+ alternati
 | :----------- | :------------------------- | :-------------------------------------------------- |
 | `ctx`        | _context.Context_          | Custom context for timeout/cancellation of the call |
 | `bucketName` | _string_                   | Name of the bucket                                  |
-| `opts`       | _minio.ListObjectsOptions_ | Options to list objects                             |
+| `opts`       | _openstor.ListObjectsOptions_ | Options to list objects                             |
 
 **Return Value**
 
@@ -509,13 +509,13 @@ A server without append support may **overwrite the object** instead of appendin
 | `objectName` | _string_ | Name of the object |
 | `reader` | _io.Reader_ | Data to append |
 | `objectSize` | _int64_ | Size of the data to append |
-| `opts` | _minio.AppendObjectOptions_ | Append options |
+| `opts` | _openstor.AppendObjectOptions_ | Append options |
 
 **Return values**
 
 | Param | Type | Description |
 | :--- | :--- | :--- |
-| `info` | _minio.UploadInfo_ | Information about the appended object |
+| `info` | _openstor.UploadInfo_ | Information about the appended object |
 | `err` | _error_ | Operation error |
 
 **openstor.AppendObjectOptions**
@@ -568,20 +568,20 @@ Returns a stream of the object data. Most of the common errors occur when readin
 | `ctx`        | _context.Context_        | Custom context for timeout/cancellation of the call                              |
 | `bucketName` | _string_                 | Name of the bucket                                                               |
 | `objectName` | _string_                 | Name of the object                                                               |
-| `opts`       | _minio.GetObjectOptions_ | Options for GET requests specifying additional options like encryption, If-Match |
+| `opts`       | _openstor.GetObjectOptions_ | Options for GET requests specifying additional options like encryption, If-Match |
 
 **openstor.GetObjectOptions**
 
 | Field                       | Type                       | Description                                                                                                                                           |
 | :-------------------------- | :------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `opts.ServerSideEncryption` | _encrypt.ServerSide_       | Interface provided by `encrypt` package to specify server-side-encryption. (For more information see https://godoc.org/github.com/openstor/openstor-sdk/v8\) |
-| `opts.Internal`             | _minio.AdvancedGetOptions_ | This option is intended for internal use by MinIO server. This option should not be set unless the application is aware of intended use.              |
+| `opts.Internal`             | _openstor.AdvancedGetOptions_ | This option is intended for internal use by OpenStor server. This option should not be set unless the application is aware of intended use.              |
 
 **Return Value**
 
 | Param    | Type             | Description                                                                                                        |
 | :------- | :--------------- | :----------------------------------------------------------------------------------------------------------------- |
-| `object` | \*_minio.Object_ | _minio.Object_ represents object reader. It implements io.Reader, io.Seeker, io.ReaderAt and io.Closer interfaces. |
+| `object` | \*_openstor.Object_ | _openstor.Object_ represents object reader. It implements io.Reader, io.Seeker, io.ReaderAt and io.Closer interfaces. |
 
 **Example**
 
@@ -620,7 +620,7 @@ Downloads and saves the object as a file in the local filesystem.
 | `bucketName` | _string_                 | Name of the bucket                                                               |
 | `objectName` | _string_                 | Name of the object                                                               |
 | `filePath`   | _string_                 | Path to download object to                                                       |
-| `opts`       | _minio.GetObjectOptions_ | Options for GET requests specifying additional options like encryption, If-Match |
+| `opts`       | _openstor.GetObjectOptions_ | Options for GET requests specifying additional options like encryption, If-Match |
 
 **Example**
 
@@ -647,7 +647,7 @@ Writes multiple objects from one input stream using the entries in a single _Put
 | `ctx`        | _context.Context_              | Custom context for timeout/cancellation of the call                   |
 | `bucketName` | _string_                       | Name of the bucket                                                    |
 | `fanOutData` | _io.Reader_                    | Any Go type that implements io.Reader                                 |
-| `fanOutReq`  | _minio.PutObjectFanOutRequest_ | User input list of all the objects that will be created on the server |
+| `fanOutReq`  | _openstor.PutObjectFanOutRequest_ | User input list of all the objects that will be created on the server |
 |              |                                |                                                                       |
 
 **openstor.PutObjectFanOutRequest**
@@ -655,7 +655,7 @@ Writes multiple objects from one input stream using the entries in a single _Put
 | Field       | Type                            | Description                                |
 | :---------- | :------------------------------ | :----------------------------------------- |
 | `Entries`   | _[]openstor.PutObjectFanOutEntry_ | List of object fan out entries             |
-| `Checksum` | _minio.Checksum_                 | Checksum for the input data                |
+| `Checksum` | _openstor.Checksum_                 | Checksum for the input data                |
 | `SSE`       | _encrypt.ServerSide_            | Encryption settings for the entire fan-out |
 
 **openstor.PutObjectFanOutEntry**
@@ -670,7 +670,7 @@ Writes multiple objects from one input stream using the entries in a single _Put
 | `ContentDisposition` | _string_              | Content disposition of object, "inline"                                                            |
 | `ContentLanguage`    | _string_              | Content language of object, e.g "French"                                                           |
 | `CacheControl`       | _string_              | Used to specify directives for caching mechanisms in both requests and responses e.g "max-age=600" |
-| `Retention`          | _minio.RetentionMode_ | Retention mode to be set, e.g "COMPLIANCE"                                                         |
+| `Retention`          | _openstor.RetentionMode_ | Retention mode to be set, e.g "COMPLIANCE"                                                         |
 | `RetainUntilDate`    | _*time.Time_           | Time until which the retention applied is valid                                                    |
 
 **openstor.PutObjectFanOutResponse**
@@ -698,7 +698,7 @@ Uploads objects that are less than 128MiB in a single PUT operation. For objects
 | `objectName` | _string_                 | Name of the object                                                                                                                  |
 | `reader`     | _io.Reader_              | Any Go type that implements io.Reader                                                                                               |
 | `objectSize` | _int64_                  | Size of the object being uploaded. Pass -1 if stream size is unknown (Warning: passing -1 will allocate a large amount of memory)   |
-| `opts`       | _minio.PutObjectOptions_ | Allows user to set optional custom metadata, content headers, encryption keys and number of threads for multipart upload operation. |
+| `opts`       | _openstor.PutObjectOptions_ | Allows user to set optional custom metadata, content headers, encryption keys and number of threads for multipart upload operation. |
 
 **openstor.PutObjectOptions**
 
@@ -712,14 +712,14 @@ Uploads objects that are less than 128MiB in a single PUT operation. For objects
 | `opts.ContentDisposition`      | _string_                   | Content disposition of object, "inline"                                                                                                                                            |
 | `opts.ContentLanguage`         | _string_                   | Content language of object, e.g "French"                                                                                                                                           |
 | `opts.CacheControl`            | _string_                   | Used to specify directives for caching mechanisms in both requests and responses e.g "max-age=600"                                                                                 |
-| `opts.Mode`                    | \*_minio.RetentionMode_    | Retention mode to be set, e.g "COMPLIANCE"                                                                                                                                         |
+| `opts.Mode`                    | \*_openstor.RetentionMode_    | Retention mode to be set, e.g "COMPLIANCE"                                                                                                                                         |
 | `opts.RetainUntilDate`         | \*_time.Time_              | Time until which the retention applied is valid                                                                                                                                    |
 | `opts.ServerSideEncryption`    | _encrypt.ServerSide_       | Interface provided by `encrypt` package to specify server-side-encryption. (For more information see https://godoc.org/github.com/openstor/openstor-sdk/v8\)                              |
-| `opts.StorageClass`            | _string_                   | Specify storage class for the object. Supported values for MinIO server are `REDUCED_REDUNDANCY` and `STANDARD`                                                                    |
+| `opts.StorageClass`            | _string_                   | Specify storage class for the object. Supported values for OpenStor server are `REDUCED_REDUNDANCY` and `STANDARD`                                                                    |
 | `opts.WebsiteRedirectLocation` | _string_                   | Specify a redirect for the object, to another object in the same bucket or to a external URL.                                                                                      |
 | `opts.SendContentMd5`          | _bool_                     | Specify if you'd like to send `content-md5` header with PutObject operation. Note that setting this flag will cause higher memory usage because of in-memory `md5sum` calculation. |
 | `opts.PartSize`                | _uint64_                   | Specify a custom part size used for uploading the object                                                                                                                           |
-| `opts.Internal`                | _minio.AdvancedPutOptions_ | This option is intended for internal use by MinIO server and should not be set unless the application is aware of intended use.                                                    |
+| `opts.Internal`                | _openstor.AdvancedPutOptions_ | This option is intended for internal use by OpenStor server and should not be set unless the application is aware of intended use.                                                    |
 |                                |                            |                                                                                                                                                                                    |
 
 **openstor.UploadInfo**
@@ -753,7 +753,7 @@ if err != nil {
 fmt.Println("Successfully uploaded bytes: ", uploadInfo)
 ```
 
-API methods PutObjectWithSize, PutObjectWithMetadata, PutObjectStreaming, and PutObjectWithProgress available in minio-go SDK release v3.0.3 are replaced by the new PutObject call variant that accepts a pointer to PutObjectOptions struct.
+API methods PutObjectWithSize, PutObjectWithMetadata, PutObjectStreaming, and PutObjectWithProgress available in upstream SDK SDK release v3.0.3 are replaced by the new PutObject call variant that accepts a pointer to PutObjectOptions struct.
 
 <a name="CopyObject"></a>
 
@@ -768,8 +768,8 @@ To copy multiple source objects into a single destination object see the `Compos
 | Param | Type                    | Description                                         |
 | :---- | :---------------------- | :-------------------------------------------------- |
 | `ctx` | _context.Context_       | Custom context for timeout/cancellation of the call |
-| `dst` | _minio.CopyDestOptions_ | Argument describing the destination object          |
-| `src` | _minio.CopySrcOptions_  | Argument describing the source object               |
+| `dst` | _openstor.CopyDestOptions_ | Argument describing the destination object          |
+| `src` | _openstor.CopySrcOptions_  | Argument describing the source object               |
 
 **openstor.UploadInfo**
 
@@ -851,7 +851,7 @@ Create an object by concatenating a list of source objects using server-side cop
 | Param  | Type                      | Description                                                                 |
 | :----- | :------------------------ | :-------------------------------------------------------------------------- |
 | `ctx`  | _context.Context_         | Custom context for timeout/cancellation of the call                         |
-| `dst`  | _minio.CopyDestOptions_   | Struct with info about the object to be created.                            |
+| `dst`  | _openstor.CopyDestOptions_   | Struct with info about the object to be created.                            |
 | `srcs` | _...openstor.CopySrcOptions_ | Slice of struct with info about source objects to be concatenated in order. |
 
 **openstor.UploadInfo**
@@ -927,7 +927,7 @@ FPutObject uploads objects that are less than 128MiB in a single PUT operation. 
 | `bucketName` | _string_                 | Name of the bucket                                                                                                                                                                                                                                                                          |
 | `objectName` | _string_                 | Name of the object                                                                                                                                                                                                                                                                          |
 | `filePath`   | _string_                 | Path to file to be uploaded                                                                                                                                                                                                                                                                 |
-| `opts`       | _minio.PutObjectOptions_ | Pointer to struct that allows user to set optional custom metadata, content-type, content-encoding, content-disposition, content-language and cache-control headers, pass encryption module for encrypting objects, and optionally configure number of threads for multipart put operation. |
+| `opts`       | _openstor.PutObjectOptions_ | Pointer to struct that allows user to set optional custom metadata, content-type, content-encoding, content-disposition, content-language and cache-control headers, pass encryption module for encrypting objects, and optionally configure number of threads for multipart put operation. |
 
 **openstor.UploadInfo**
 
@@ -962,13 +962,13 @@ Fetch metadata of an object.
 | `ctx`        | _context.Context_         | Custom context for timeout/cancellation of the call                                        |
 | `bucketName` | _string_                  | Name of the bucket                                                                         |
 | `objectName` | _string_                  | Name of the object                                                                         |
-| `opts`       | _minio.StatObjectOptions_ | Options for GET info/stat requests specifying additional options like encryption, If-Match |
+| `opts`       | _openstor.StatObjectOptions_ | Options for GET info/stat requests specifying additional options like encryption, If-Match |
 
 **Return Value**
 
 | Param     | Type               | Description             |
 | :-------- | :----------------- | :---------------------- |
-| `objInfo` | _minio.ObjectInfo_ | Object stat information |
+| `objInfo` | _openstor.ObjectInfo_ | Object stat information |
 
 **openstor.ObjectInfo**
 
@@ -1003,7 +1003,7 @@ Removes an object with some specified options
 | `ctx`        | _context.Context_           | Custom context for timeout/cancellation of the call |
 | `bucketName` | _string_                    | Name of the bucket                                  |
 | `objectName` | _string_                    | Name of the object                                  |
-| `opts`       | _minio.RemoveObjectOptions_ | Allows user to set options                          |
+| `opts`       | _openstor.RemoveObjectOptions_ | Allows user to set options                          |
 
 **openstor.RemoveObjectOptions**
 
@@ -1011,7 +1011,7 @@ Removes an object with some specified options
 | :---------------------- | :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------ |
 | `opts.GovernanceBypass` | _bool_                        | Set the bypass governance header to delete an object locked with GOVERNANCE mode                                                |
 | `opts.VersionID`        | _string_                      | Version ID of the object to delete                                                                                              |
-| `opts.Internal`         | _minio.AdvancedRemoveOptions_ | This option is intended for internal use by MinIO server and should not be set unless the application is aware of intended use. |
+| `opts.Internal`         | _openstor.AdvancedRemoveOptions_ | This option is intended for internal use by OpenStor server and should not be set unless the application is aware of intended use. |
 
 ```go
 opts := openstor.RemoveObjectOptions{
@@ -1038,7 +1038,7 @@ Applies object retention lock onto an object.
 | `ctx`        | _context.Context_                 | Custom context for timeout/cancellation of the call                        |
 | `bucketName` | _string_                          | Name of the bucket                                                         |
 | `objectName` | _string_                          | Name of the object                                                         |
-| `opts`       | _minio.PutObjectRetentionOptions_ | Allows user to set options like retention mode, expiry date and version id |
+| `opts`       | _openstor.PutObjectRetentionOptions_ | Allows user to set options like retention mode, expiry date and version id |
 
 <a name="RemoveObjects"></a>
 
@@ -1053,7 +1053,7 @@ Parameters
 | `ctx`        | _context.Context_            | Custom context for timeout/cancellation of the call |
 | `bucketName` | _string_                     | Name of the bucket                                  |
 | `objectsCh`  | _chan openstor.ObjectInfo_      | Channel of objects to be removed                    |
-| `opts`       | _minio.RemoveObjectsOptions_ | Allows user to set options                          |
+| `opts`       | _openstor.RemoveObjectsOptions_ | Allows user to set options                          |
 
 **openstor.RemoveObjectsOptions**
 
@@ -1104,7 +1104,7 @@ Removes a list of objects and returns both successful deletions and errors. This
 | `ctx`        | _context.Context_            | Custom context for timeout/cancellation of the call |
 | `bucketName` | _string_                     | Name of the bucket                                  |
 | `objectsCh`  | _chan openstor.ObjectInfo_      | Channel of objects to be removed                    |
-| `opts`       | _minio.RemoveObjectsOptions_ | Allows user to set options                          |
+| `opts`       | _openstor.RemoveObjectsOptions_ | Allows user to set options                          |
 
 **Return Values**
 
@@ -1166,7 +1166,7 @@ Iterator-based version of RemoveObjects for Go 1.23+. Removes objects using an i
 | `ctx`         | _context.Context_            | Custom context for timeout/cancellation of the call |
 | `bucketName`  | _string_                     | Name of the bucket                                  |
 | `objectsIter` | _iter.Seq[openstor.ObjectInfo]_ | Iterator of objects to be removed                   |
-| `opts`        | _minio.RemoveObjectsOptions_ | Allows user to set options                          |
+| `opts`        | _openstor.RemoveObjectsOptions_ | Allows user to set options                          |
 
 **Return Values**
 
@@ -1229,13 +1229,13 @@ Applies legal-hold onto an object.
 | `ctx`        | _context.Context_                 | Custom context for timeout/cancellation of the call   |
 | `bucketName` | _string_                          | Name of the bucket                                    |
 | `objectName` | _string_                          | Name of the object                                    |
-| `opts`       | _minio.PutObjectLegalHoldOptions_ | Allows user to set options like status and version id |
+| `opts`       | _openstor.PutObjectLegalHoldOptions_ | Allows user to set options like status and version id |
 
-_minio.PutObjectLegalHoldOptions_
+_openstor.PutObjectLegalHoldOptions_
 
 | Field            | Type                      | Description                                    |
 | :--------------- | :------------------------ | :--------------------------------------------- |
-| `opts.Status`    | \*_minio.LegalHoldStatus_ | Legal-Hold status to be set                    |
+| `opts.Status`    | \*_openstor.LegalHoldStatus_ | Legal-Hold status to be set                    |
 | `opts.VersionID` | _string_                  | Version ID of the object to apply retention on |
 
 ```go
@@ -1263,7 +1263,7 @@ Returns legal-hold status on a given object.
 | `ctx`        | _context.Context_                 | Custom context for timeout/cancellation of the call |
 | `bucketName` | _string_                          | Name of the bucket                                  |
 | `objectName` | _string_                          | Name of the object                                  |
-| `opts`       | _minio.GetObjectLegalHoldOptions_ | Allows user to set options like version id          |
+| `opts`       | _openstor.GetObjectLegalHoldOptions_ | Allows user to set options like version id          |
 
 ```go
 opts := openstor.GetObjectLegalHoldOptions{}
@@ -1290,7 +1290,7 @@ set new object Tags to the given object, replaces/overwrites any existing tags.
 | `bucketName` | _string_          | Name of the bucket                                  |
 | `objectName` | _string_          | Name of the object                                  |
 | `objectTags` | \*_tags.Tags_     | Map with Object Tag's Key and Value                 |
-| `opts` | _minio.PutObjectTaggingOptions_ | Options including the object version ID |
+| `opts` | _openstor.PutObjectTaggingOptions_ | Options including the object version ID |
 
 **Example**
 
@@ -1315,7 +1315,7 @@ Fetch Object Tags from the given object
 | `ctx`        | _context.Context_ | Custom context for timeout/cancellation of the call |
 | `bucketName` | _string_          | Name of the bucket                                  |
 | `objectName` | _string_          | Name of the object                                  |
-| `opts` | _minio.GetObjectTaggingOptions_ | Options including the object version ID |
+| `opts` | _openstor.GetObjectTaggingOptions_ | Options including the object version ID |
 
 **Example**
 
@@ -1341,7 +1341,7 @@ Remove Object Tags from the given object
 | `ctx`        | _context.Context_ | Custom context for timeout/cancellation of the call |
 | `bucketName` | _string_          | Name of the bucket                                  |
 | `objectName` | _string_          | Name of the object                                  |
-| `opts` | _minio.RemoveObjectTaggingOptions_ | Options including the object version ID |
+| `opts` | _openstor.RemoveObjectTaggingOptions_ | Options including the object version ID |
 
 **Example**
 
@@ -1481,7 +1481,7 @@ Restore or perform SQL operations on an archived object
 | `bucketName` | _string_               | Name of the bucket                                  |
 | `objectName` | _string_               | Name of the object                                  |
 | `versionID`  | _string_               | Version ID of the object                            |
-| `opts`       | \_minio.RestoreRequest | Restore request options                             |
+| `opts`       | \_openstor.RestoreRequest | Restore request options                             |
 
 **Example**
 
@@ -1509,7 +1509,7 @@ Returns a stream of the object data. Most of the common errors occur when readin
 | `ctx`        | _context.Context_               | Custom context for timeout/cancellation of the call             |
 | `bucketName` | _string_                        | Name of the bucket                                              |
 | `objectName` | _string_                        | Name of the object                                              |
-| `opts`       | _minio.ObjectAttributesOptions_ | Configuration for pagination and selection of object attributes |
+| `opts`       | _openstor.ObjectAttributesOptions_ | Configuration for pagination and selection of object attributes |
 
 **openstor.ObjectAttributesOptions**
 
@@ -1524,7 +1524,7 @@ Returns a stream of the object data. Most of the common errors occur when readin
 
 | Param              | Type                       | Description                                                                        |
 | :----------------- | :------------------------- | :--------------------------------------------------------------------------------- |
-| `objectAttributes` | \*_minio.ObjectAttributes_ | _minio.ObjectAttributes_ contains the information about the object and it's parts. |
+| `objectAttributes` | \*_openstor.ObjectAttributes_ | _openstor.ObjectAttributes_ contains the information about the object and it's parts. |
 
 **Example**
 
@@ -2296,7 +2296,7 @@ Get versioning configuration set on a bucket.
 
 | Param           | Type                                  | Description                                   |
 | :-------------- | :------------------------------------ | :-------------------------------------------- |
-| `configuration` | _minio.BucketVersioningConfiguration_ | Structure that holds versioning configuration |
+| `configuration` | _openstor.BucketVersioningConfiguration_ | Structure that holds versioning configuration |
 | `err`           | _error_                               | Standard Error                                |
 
 **Example**
@@ -2322,7 +2322,7 @@ fmt.Printf("%+v\n", versioningConfig)
 
 ### SetBucketReplication(ctx context.Context, bucketName string, cfg replication.Config) error
 
-Set replication configuration on a bucket. Role can be obtained by first defining the replication target on MinIO using `mc admin bucket remote set` to associate the source and destination buckets for replication with the replication endpoint.
+Set replication configuration on a bucket. Role can be obtained by first defining the replication target on OpenStor using `openstor-cli admin bucket remote set` to associate the source and destination buckets for replication with the replication endpoint.
 
 **Parameters**
 
@@ -2376,7 +2376,7 @@ replicationConfig := replication.Config{}
 if err := xml.Unmarshal([]byte(replicationStr), &replicationConfig); err != nil {
 	log.Fatalln(err)
 }
-replicationConfig.Role = "arn:minio:s3::598361bf-3cec-49a7-b529-ce870a34d759:*"
+replicationConfig.Role = "arn:openstor:s3::598361bf-3cec-49a7-b529-ce870a34d759:*"
 err = client.SetBucketReplication(context.Background(), "my-bucketname", replicationConfig)
 if err != nil {
 	fmt.Println(err)
@@ -2446,7 +2446,7 @@ if err != nil {
 
 ### CancelBucketReplicationResync(ctx context.Context, bucketName string, tgtArn string) (id string, err error)
 
-Cancels in progress replication resync (MinIO AiStor Only API)
+Cancels in progress replication resync (OpenStor AiStor Only API)
 
 **Parameters**
 
@@ -2472,7 +2472,7 @@ if err != nil {
 
 ### GetBucketReplicationMetrics(ctx context.Context, bucketName string) (replication.Metrics, error)
 
-Get latest replication metrics on a bucket. This is a MinIO specific extension.
+Get latest replication metrics on a bucket. This is a OpenStor specific extension.
 
 **Parameters**
 
@@ -2501,7 +2501,7 @@ if err != nil {
 
 ### GetBucketReplicationMetricsV2(ctx context.Context, bucketName string) (replication.MetricsV2, error)
 
-Get latest replication metrics using the V2 API on a bucket. This is a MinIO specific extension with enhanced metrics.
+Get latest replication metrics using the V2 API on a bucket. This is a OpenStor specific extension with enhanced metrics.
 
 **Parameters**
 
@@ -2531,7 +2531,7 @@ fmt.Printf("Replication metrics: %+v\n", replMetrics)
 
 ### CheckBucketReplication(ctx context.Context, bucketName string) error
 
-Validate whether replication is properly configured for a bucket. This is a MinIO specific extension.
+Validate whether replication is properly configured for a bucket. This is a OpenStor specific extension.
 
 **Parameters**
 
@@ -2561,7 +2561,7 @@ if err != nil {
 
 ### ResetBucketReplication(ctx context.Context, bucketName string, olderThan time.Duration) (string, error)
 
-Initiate replication of previously replicated objects. Requires ExistingObjectReplication to be enabled in the replication configuration. This is a MinIO specific extension.
+Initiate replication of previously replicated objects. Requires ExistingObjectReplication to be enabled in the replication configuration. This is a OpenStor specific extension.
 
 **Parameters**
 
@@ -2593,7 +2593,7 @@ fmt.Printf("Replication reset initiated with ID: %s\n", resetID)
 
 ### ResetBucketReplicationOnTarget(ctx context.Context, bucketName string, olderThan time.Duration, tgtArn string) (replication.ResyncTargetsInfo, error)
 
-Initiate replication of previously replicated objects to a specific target. Requires ExistingObjectReplication to be enabled in the replication configuration. This is a MinIO specific extension.
+Initiate replication of previously replicated objects to a specific target. Requires ExistingObjectReplication to be enabled in the replication configuration. This is a OpenStor specific extension.
 
 **Parameters**
 
@@ -2625,7 +2625,7 @@ fmt.Printf("Resync info: %+v\n", resyncInfo)
 
 ### GetBucketReplicationResyncStatus(ctx context.Context, bucketName, arn string) (replication.ResyncTargetsInfo, error)
 
-Retrieve the status of a replication resync operation. This is a MinIO specific extension.
+Retrieve the status of a replication resync operation. This is a OpenStor specific extension.
 
 **Parameters**
 
@@ -2820,7 +2820,7 @@ fmt.Printf("CORS configuration: %+v\n", corsConfig)
 
 ### GetBucketQOS(ctx context.Context, bucket string) (\*QOSConfig, error)
 
-Get Quality of Service (QoS) configuration for a bucket. This is a MinIO-specific API.
+Get Quality of Service (QoS) configuration for a bucket. This is a OpenStor-specific API.
 
 **Parameters**
 
@@ -2850,7 +2850,7 @@ fmt.Printf("QoS configuration: %+v\n", qosConfig)
 
 ### SetBucketQOS(ctx context.Context, bucket string, qosCfg \*QOSConfig) error
 
-Set Quality of Service (QoS) configuration for a bucket. This is a MinIO-specific API.
+Set Quality of Service (QoS) configuration for a bucket. This is a OpenStor-specific API.
 
 **Parameters**
 
@@ -2886,7 +2886,7 @@ if err != nil {
 
 ### GetBucketQOSMetrics(ctx context.Context, bucketName, nodeName string) ([]QOSNodeStats, error)
 
-Get Quality of Service (QoS) metrics for a bucket. This is a MinIO-specific API.
+Get Quality of Service (QoS) metrics for a bucket. This is a OpenStor-specific API.
 
 **Parameters**
 
@@ -2920,7 +2920,7 @@ for _, nodeStats := range metrics {
 
 ### GenerateInventoryConfigYAML(ctx context.Context, bucket, id string) (string, error)
 
-Generate a YAML template for an inventory configuration. This is a MinIO-specific API.
+Generate a YAML template for an inventory configuration. This is a OpenStor-specific API.
 
 **Parameters**
 
@@ -2951,7 +2951,7 @@ fmt.Println(yamlTemplate)
 
 ### PutBucketInventoryConfiguration(ctx context.Context, bucket, id, yamlDef string, opts ...InventoryPutConfigOption) error
 
-Create or update an inventory configuration for a bucket. This is a MinIO-specific API.
+Create or update an inventory configuration for a bucket. This is a OpenStor-specific API.
 
 **Parameters**
 
@@ -2985,7 +2985,7 @@ if err != nil {
 
 ### GetBucketInventoryConfiguration(ctx context.Context, bucket, id string) (\*InventoryConfiguration, error)
 
-Retrieve the inventory configuration for a bucket. This is a MinIO-specific API.
+Retrieve the inventory configuration for a bucket. This is a OpenStor-specific API.
 
 **Parameters**
 
@@ -3016,7 +3016,7 @@ fmt.Printf("Inventory: %+v\n", config)
 
 ### DeleteBucketInventoryConfiguration(ctx context.Context, bucket, id string) error
 
-Delete an inventory configuration from a bucket. This is a MinIO-specific API.
+Delete an inventory configuration from a bucket. This is a OpenStor-specific API.
 
 **Parameters**
 
@@ -3039,7 +3039,7 @@ if err != nil {
 
 ### ListBucketInventoryConfigurations(ctx context.Context, bucket, continuationToken string) (\*InventoryListResult, error)
 
-List up to 100 inventory configurations for a bucket with pagination support. This is a MinIO-specific API.
+List up to 100 inventory configurations for a bucket with pagination support. This is a OpenStor-specific API.
 
 **Parameters**
 
@@ -3076,7 +3076,7 @@ if result.NextContinuationToken != "" {
 
 ### ListBucketInventoryConfigurationsIterator(ctx context.Context, bucket string) iter.Seq2[InventoryConfiguration, error]
 
-Return an iterator that lists all inventory configurations for a bucket. This is a MinIO-specific API. Uses Go range-over-function iteration; follow the toolchain requirement in [go.mod](../go.mod).
+Return an iterator that lists all inventory configurations for a bucket. This is a OpenStor-specific API. Uses Go range-over-function iteration; follow the toolchain requirement in [go.mod](../go.mod).
 
 **Parameters**
 
@@ -3107,7 +3107,7 @@ for config, err := range client.ListBucketInventoryConfigurationsIterator(contex
 
 ### GetBucketInventoryJobStatus(ctx context.Context, bucket, id string) (\*InventoryJobStatus, error)
 
-Retrieve the status of an inventory job for a bucket. This is a MinIO-specific API.
+Retrieve the status of an inventory job for a bucket. This is a OpenStor-specific API.
 
 **Parameters**
 
@@ -3197,7 +3197,7 @@ Bulk upload multiple objects using snowball archive method for efficient batch o
 | ------------ | ----------------------------- | --------------------------------------------------- |
 | `ctx`        | _context.Context_             | Custom context for timeout/cancellation of the call |
 | `bucketName` | _string_                      | Name of the bucket                                  |
-| `opts`       | _minio.SnowballOptions_       | Snowball upload options                             |
+| `opts`       | _openstor.SnowballOptions_       | Snowball upload options                             |
 | `objs`       | _<-chan openstor.SnowballObject_ | Channel of objects to upload                        |
 
 <a name="PromptObject"></a>
@@ -3214,7 +3214,7 @@ Perform language model inference with prompt and object context for AI/ML integr
 | `bucketName` | _string_                    | Name of the bucket                                  |
 | `objectName` | _string_                    | Name of the object                                  |
 | `prompt`     | _string_                    | AI prompt text                                      |
-| `opts`       | _minio.PromptObjectOptions_ | Prompt operation options                            |
+| `opts`       | _openstor.PromptObjectOptions_ | Prompt operation options                            |
 
 **Return Values**
 
@@ -3326,7 +3326,7 @@ Start background endpoint health monitoring. The interval must be at least one s
 | `cancel` | _context.CancelFunc_ | Function to cancel health check |
 | `err`    | _error_              | Standard Error                  |
 
-## OpenStor and OC credentials
+## OpenStor CLI credentials
 
 `credentials.NewEnvOpenStor()` reads `OPENSTOR_ROOT_USER` / `OPENSTOR_ROOT_PASSWORD`,
 then `OPENSTOR_ACCESS_KEY` / `OPENSTOR_SECRET_KEY`. A partially populated pair returns an explicit error.
