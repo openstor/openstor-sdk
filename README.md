@@ -42,7 +42,7 @@ go mod init example.com/openstor-sdk-example
 go get github.com/openstor/openstor-sdk/v8
 ```
 
-For an existing module, run only the `go get` command. To select a release, append its tag to the module path, for example `@v8.0.0`; see the repository's [tags](https://github.com/openstor/openstor-sdk/tags).
+For an existing module, run only the `go get` command. To select a release, append its tag to the module path, for example `@v8.0.1`; see the repository's [tags](https://github.com/openstor/openstor-sdk/tags).
 
 ---
 

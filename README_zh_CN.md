@@ -42,7 +42,7 @@ go mod init example.com/openstor-sdk-example
 go get github.com/openstor/openstor-sdk/v8
 ```
 
-已有模块只需执行 `go get`。需要固定版本时，可在模块路径后加上发布标签，例如 `@v8.0.0`；可用版本见仓库的[标签列表](https://github.com/openstor/openstor-sdk/tags)。
+已有模块只需执行 `go get`。需要固定版本时，可在模块路径后加上发布标签，例如 `@v8.0.1`；可用版本见仓库的[标签列表](https://github.com/openstor/openstor-sdk/tags)。
 
 ---
 
