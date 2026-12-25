@@ -387,6 +387,7 @@ func (c *Client) copyObjectPartDo(ctx context.Context, srcBucket, srcObject, des
 		return p, err
 	}
 	p.PartNumber, p.ETag = partID, cpObjRes.ETag
+	p.VersionID = resp.Header.Get(amzVersionID)
 	cpObjRes.setChecksums(&p)
 	return p, nil
 }
@@ -426,6 +427,7 @@ func (c *Client) uploadPartCopy(ctx context.Context, bucket, object, uploadID st
 		return p, err
 	}
 	p.PartNumber, p.ETag = partNumber, cpObjRes.ETag
+	p.VersionID = resp.Header.Get(amzVersionID)
 	cpObjRes.setChecksums(&p)
 	return p, nil
 }

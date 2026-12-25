@@ -292,6 +292,9 @@ type ObjectMultipartInfo struct {
 	// Upload ID that identifies the multipart upload.
 	UploadID string `xml:"UploadId"`
 
+	// VersionID is the object version selected when the upload was initiated.
+	VersionID string `xml:"VersionId,omitempty"`
+
 	// Error
 	Err error
 }

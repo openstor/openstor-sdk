@@ -331,6 +331,9 @@ type ObjectPart struct {
 	// of the part.
 	ETag string
 
+	// VersionID is the object version selected when the upload was initiated.
+	VersionID string `xml:"VersionId,omitempty"`
+
 	// Size of the uploaded part data.
 	Size int64
 
@@ -393,9 +396,10 @@ func (c ObjectPart) ChecksumRaw(t ChecksumType) ([]byte, error) {
 
 // ListObjectPartsResult container for ListObjectParts response.
 type ListObjectPartsResult struct {
-	Bucket   string
-	Key      string
-	UploadID string `xml:"UploadId"`
+	Bucket    string
+	Key       string
+	UploadID  string `xml:"UploadId"`
+	VersionID string `xml:"-"`
 
 	Initiator initiator
 	Owner     owner
@@ -421,9 +425,11 @@ type ListObjectPartsResult struct {
 // initiateMultipartUploadResult container for InitiateMultiPartUpload
 // response.
 type initiateMultipartUploadResult struct {
-	Bucket   string
-	Key      string
-	UploadID string `xml:"UploadId"`
+	Bucket    string
+	Key       string
+	UploadID  string    `xml:"UploadId"`
+	VersionID string    `xml:"-"`
+	Initiated time.Time `xml:"-"`
 }
 
 // completeMultipartUploadResult container for completed multipart
@@ -454,6 +460,10 @@ type CompletePart struct {
 	// Part number identifies the part.
 	PartNumber int
 	ETag       string
+
+	// VersionID is returned by UploadPartCopy and is not serialized in a
+	// CompleteMultipartUpload request.
+	VersionID string `xml:"-"`
 
 	// Checksum values
 	ChecksumCRC32     string `xml:"ChecksumCRC32,omitempty"`
@@ -511,7 +521,8 @@ type createBucketConfiguration struct {
 // deleteObject container for Delete element in MultiObjects Delete XML request
 type deleteObject struct {
 	Key       string
-	VersionID string `xml:"VersionId,omitempty"`
+	VersionID string  `xml:"VersionId,omitempty"`
+	ETag      *string `xml:"ETag,omitempty"`
 }
 
 // deletedObject container for Deleted element in MultiObjects Delete XML response

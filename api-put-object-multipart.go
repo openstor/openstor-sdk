@@ -257,6 +257,12 @@ func (c *Client) initiateMultipartUpload(ctx context.Context, bucketName, object
 	if err != nil {
 		return initiateMultipartUploadResult, err
 	}
+	initiateMultipartUploadResult.VersionID = resp.Header.Get(amzVersionID)
+	if date := resp.Header.Get("Date"); date != "" {
+		if initiated, parseErr := http.ParseTime(date); parseErr == nil {
+			initiateMultipartUploadResult.Initiated = initiated
+		}
+	}
 	return initiateMultipartUploadResult, nil
 }
 
@@ -356,6 +362,7 @@ func (c *Client) uploadPart(ctx context.Context, p uploadPartParams) (ObjectPart
 	}
 	objPart.Size = p.size
 	objPart.PartNumber = p.partNumber
+	objPart.VersionID = h.Get(amzVersionID)
 	// Trim off the odd double quotes from ETag in the beginning and end.
 	objPart.ETag = trimEtag(h.Get("ETag"))
 	return objPart, nil

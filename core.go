@@ -81,6 +81,21 @@ func (c Core) NewMultipartUpload(ctx context.Context, bucket, object string, opt
 	return result.UploadID, err
 }
 
+// NewMultipartUploadWithResult initiates a multipart upload and returns its
+// upload ID, selected object version and initiation time.
+func (c Core) NewMultipartUploadWithResult(ctx context.Context, bucket, object string, opts PutObjectOptions) (ObjectMultipartInfo, error) {
+	result, err := c.initiateMultipartUpload(ctx, bucket, object, opts)
+	if err != nil {
+		return ObjectMultipartInfo{}, err
+	}
+	return ObjectMultipartInfo{
+		Key:       object,
+		UploadID:  result.UploadID,
+		VersionID: result.VersionID,
+		Initiated: result.Initiated,
+	}, nil
+}
+
 // ListMultipartUploads - List incomplete uploads.
 func (c Core) ListMultipartUploads(ctx context.Context, bucket, prefix, keyMarker, uploadIDMarker, delimiter string, maxUploads int) (result ListMultipartUploadsResult, err error) {
 	return c.listMultipartUploadsQuery(ctx, bucket, keyMarker, uploadIDMarker, prefix, delimiter, maxUploads)
@@ -131,6 +146,12 @@ func (c Core) CompleteMultipartUpload(ctx context.Context, bucket, object, uploa
 // AbortMultipartUpload - Abort an incomplete upload.
 func (c Core) AbortMultipartUpload(ctx context.Context, bucket, object, uploadID string) error {
 	return c.abortMultipartUpload(ctx, bucket, object, uploadID)
+}
+
+// AbortMultipartUploadWithResult aborts an incomplete upload and returns its
+// upload ID and selected object version.
+func (c Core) AbortMultipartUploadWithResult(ctx context.Context, bucket, object, uploadID string) (ObjectMultipartInfo, error) {
+	return c.abortMultipartUploadWithResult(ctx, bucket, object, uploadID)
 }
 
 // GetBucketPolicy - fetches bucket access policy for a given bucket.

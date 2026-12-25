@@ -84,62 +84,78 @@ func (r Retention) IsEmpty() bool {
 	return r.Mode == "" || r.Validity == 0
 }
 
+type objectLockDefaultRetention struct {
+	Mode             RetentionMode      `xml:"Mode"`
+	Days             *uint              `xml:"Days"`
+	Years            *uint              `xml:"Years"`
+	DefaultEventHold *EventHoldDuration `xml:"DefaultEventHold,omitempty"`
+}
+
+type objectLockRule struct {
+	DefaultRetention objectLockDefaultRetention `xml:"DefaultRetention"`
+}
+
 // objectLockConfig - object lock configuration specified in
 // https://docs.aws.amazon.com/AmazonS3/latest/API/Type_API_ObjectLockConfiguration.html
 type objectLockConfig struct {
-	XMLNS             string   `xml:"xmlns,attr,omitempty"`
-	XMLName           xml.Name `xml:"ObjectLockConfiguration"`
-	ObjectLockEnabled string   `xml:"ObjectLockEnabled"`
-	Rule              *struct {
-		DefaultRetention struct {
-			Mode  RetentionMode `xml:"Mode"`
-			Days  *uint         `xml:"Days"`
-			Years *uint         `xml:"Years"`
-		} `xml:"DefaultRetention"`
-	} `xml:"Rule,omitempty"`
+	XMLNS             string          `xml:"xmlns,attr,omitempty"`
+	XMLName           xml.Name        `xml:"ObjectLockConfiguration"`
+	ObjectLockEnabled string          `xml:"ObjectLockEnabled"`
+	Rule              *objectLockRule `xml:"Rule,omitempty"`
 }
 
 func newObjectLockConfig(mode *RetentionMode, validity *uint, unit *ValidityUnit) (*objectLockConfig, error) {
-	config := &objectLockConfig{
-		ObjectLockEnabled: "Enabled",
+	return newObjectLockConfigWithEventHold(mode, validity, unit, nil)
+}
+
+func newObjectLockConfigWithEventHold(mode *RetentionMode, validity *uint, unit *ValidityUnit, eventHold *EventHoldDuration) (*objectLockConfig, error) {
+	config := &objectLockConfig{ObjectLockEnabled: "Enabled"}
+	if mode == nil && validity == nil && unit == nil && eventHold == nil {
+		return config, nil
+	}
+	if mode == nil {
+		return nil, fmt.Errorf("retention mode must be passed with a default retention rule")
+	}
+	if !mode.IsValid() {
+		return nil, fmt.Errorf("invalid retention mode `%v`", mode)
+	}
+	if (validity == nil) != (unit == nil) {
+		return nil, fmt.Errorf("retention validity and validity unit must be passed together")
+	}
+	if validity == nil && eventHold == nil {
+		return nil, fmt.Errorf("retention validity and validity unit must be passed without an event hold")
 	}
 
-	if mode != nil && validity != nil && unit != nil {
-		if !mode.IsValid() {
-			return nil, fmt.Errorf("invalid retention mode `%v`", mode)
-		}
-
+	rule := &objectLockRule{}
+	rule.DefaultRetention.Mode = *mode
+	if validity != nil {
 		if !unit.isValid() {
 			return nil, fmt.Errorf("invalid validity unit `%v`", unit)
 		}
-
-		config.Rule = &struct {
-			DefaultRetention struct {
-				Mode  RetentionMode `xml:"Mode"`
-				Days  *uint         `xml:"Days"`
-				Years *uint         `xml:"Years"`
-			} `xml:"DefaultRetention"`
-		}{}
-
-		config.Rule.DefaultRetention.Mode = *mode
 		if *unit == Days {
-			config.Rule.DefaultRetention.Days = validity
+			rule.DefaultRetention.Days = validity
 		} else {
-			config.Rule.DefaultRetention.Years = validity
+			rule.DefaultRetention.Years = validity
 		}
-
-		return config, nil
 	}
-
-	if mode == nil && validity == nil && unit == nil {
-		return config, nil
+	if eventHold != nil {
+		if err := validateEventHoldDuration(eventHold); err != nil {
+			return nil, err
+		}
+		rule.DefaultRetention.DefaultEventHold = eventHold
 	}
-
-	return nil, fmt.Errorf("all of retention mode, validity and validity unit must be passed")
+	config.Rule = rule
+	return config, nil
 }
 
 // SetBucketObjectLockConfig sets object lock configuration in given bucket. mode, validity and unit are either all set or all nil.
 func (c *Client) SetBucketObjectLockConfig(ctx context.Context, bucketName string, mode *RetentionMode, validity *uint, unit *ValidityUnit) error {
+	return c.SetBucketObjectLockConfigWithEventHold(ctx, bucketName, mode, validity, unit, nil)
+}
+
+// SetBucketObjectLockConfigWithEventHold sets fixed and/or event-based default
+// retention. Event-only defaults pass nil validity and unit.
+func (c *Client) SetBucketObjectLockConfigWithEventHold(ctx context.Context, bucketName string, mode *RetentionMode, validity *uint, unit *ValidityUnit, eventHold *EventHoldDuration) error {
 	// Input validation.
 	if err := s3utils.CheckValidBucketName(bucketName); err != nil {
 		return err
@@ -150,7 +166,7 @@ func (c *Client) SetBucketObjectLockConfig(ctx context.Context, bucketName strin
 	urlValues := make(url.Values)
 	urlValues.Set("object-lock", "")
 
-	config, err := newObjectLockConfig(mode, validity, unit)
+	config, err := newObjectLockConfigWithEventHold(mode, validity, unit, eventHold)
 	if err != nil {
 		return err
 	}
@@ -185,9 +201,16 @@ func (c *Client) SetBucketObjectLockConfig(ctx context.Context, bucketName strin
 
 // GetObjectLockConfig gets object lock configuration of given bucket.
 func (c *Client) GetObjectLockConfig(ctx context.Context, bucketName string) (objectLock string, mode *RetentionMode, validity *uint, unit *ValidityUnit, err error) {
+	objectLock, mode, validity, unit, _, err = c.GetObjectLockConfigWithEventHold(ctx, bucketName)
+	return objectLock, mode, validity, unit, err
+}
+
+// GetObjectLockConfigWithEventHold gets fixed and event-based default
+// retention. For an event-only default, validity and unit are nil.
+func (c *Client) GetObjectLockConfigWithEventHold(ctx context.Context, bucketName string) (objectLock string, mode *RetentionMode, validity *uint, unit *ValidityUnit, eventHold *EventHoldDuration, err error) {
 	// Input validation.
 	if err := s3utils.CheckValidBucketName(bucketName); err != nil {
-		return "", nil, nil, nil, err
+		return "", nil, nil, nil, nil, err
 	}
 
 	urlValues := make(url.Values)
@@ -201,32 +224,33 @@ func (c *Client) GetObjectLockConfig(ctx context.Context, bucketName string) (ob
 	})
 	defer closeResponse(resp)
 	if err != nil {
-		return "", nil, nil, nil, err
+		return "", nil, nil, nil, nil, err
 	}
 	if resp != nil {
 		if resp.StatusCode != http.StatusOK {
-			return "", nil, nil, nil, httpRespToErrorResponse(resp, bucketName, "")
+			return "", nil, nil, nil, nil, httpRespToErrorResponse(resp, bucketName, "")
 		}
 	}
 	config := &objectLockConfig{}
 	if err = xml.NewDecoder(resp.Body).Decode(config); err != nil {
-		return "", nil, nil, nil, err
+		return "", nil, nil, nil, nil, err
 	}
 
 	if config.Rule != nil {
-		mode = &config.Rule.DefaultRetention.Mode
-		if config.Rule.DefaultRetention.Days != nil {
-			validity = config.Rule.DefaultRetention.Days
+		retention := config.Rule.DefaultRetention
+		mode = &retention.Mode
+		if retention.Days != nil {
+			validity = retention.Days
 			days := Days
 			unit = &days
-		} else {
-			validity = config.Rule.DefaultRetention.Years
+		} else if retention.Years != nil {
+			validity = retention.Years
 			years := Years
 			unit = &years
 		}
-		return config.ObjectLockEnabled, mode, validity, unit, nil
+		return config.ObjectLockEnabled, mode, validity, unit, retention.DefaultEventHold, nil
 	}
-	return config.ObjectLockEnabled, nil, nil, nil, nil
+	return config.ObjectLockEnabled, nil, nil, nil, nil, nil
 }
 
 // GetBucketObjectLockConfig gets object lock configuration of given bucket.

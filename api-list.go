@@ -1226,6 +1226,7 @@ func (c *Client) listObjectPartsQuery(ctx context.Context, bucketName, objectNam
 	if err != nil {
 		return listObjectPartsResult, err
 	}
+	listObjectPartsResult.VersionID = resp.Header.Get(amzVersionID)
 	return listObjectPartsResult, nil
 }
 

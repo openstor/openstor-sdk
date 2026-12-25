@@ -83,6 +83,8 @@ type PutObjectOptions struct {
 	Expires                 time.Time
 	Mode                    RetentionMode
 	RetainUntilDate         time.Time
+	EventHold               EventHoldStatus
+	EventHoldDuration       *EventHoldDuration
 	ServerSideEncryption    encrypt.ServerSide
 	NumThreads              uint
 	StorageClass            string
@@ -187,6 +189,18 @@ func (opts PutObjectOptions) Header() (header http.Header) {
 
 	if !opts.RetainUntilDate.IsZero() {
 		header.Set(amzLockRetainUntil, opts.RetainUntilDate.UTC().Format(time.RFC3339))
+	}
+
+	if opts.EventHold != "" {
+		header.Set(amzObjectLockEventHold, opts.EventHold.String())
+	}
+	if opts.EventHoldDuration != nil {
+		if opts.EventHoldDuration.Days != nil {
+			header.Set(amzObjectLockEventHoldDurationDays, fmt.Sprintf("%d", *opts.EventHoldDuration.Days))
+		}
+		if opts.EventHoldDuration.Years != nil {
+			header.Set(amzObjectLockEventHoldDurationYears, fmt.Sprintf("%d", *opts.EventHoldDuration.Years))
+		}
 	}
 
 	if opts.LegalHold != "" {

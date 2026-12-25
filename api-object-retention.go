@@ -29,13 +29,78 @@ import (
 	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
 )
 
+const (
+	amzObjectLockEventHold              = "X-Amz-Object-Lock-Event-Hold"
+	amzObjectLockEventHoldDurationDays  = "X-Amz-Object-Lock-Event-Hold-Duration-Days"
+	amzObjectLockEventHoldDurationYears = "X-Amz-Object-Lock-Event-Hold-Duration-Years"
+)
+
+// EventHoldStatus is the object event-hold state.
+type EventHoldStatus string
+
+const (
+	// EventHoldEnabled enables event-based retention.
+	EventHoldEnabled EventHoldStatus = "ON"
+	// EventHoldDisabled releases event-based retention.
+	EventHoldDisabled EventHoldStatus = "OFF"
+)
+
+// String returns the wire representation of the event-hold state.
+func (s EventHoldStatus) String() string { return string(s) }
+
+// IsValid reports whether the event-hold state is supported.
+func (s EventHoldStatus) IsValid() bool { return s == EventHoldEnabled || s == EventHoldDisabled }
+
+// EventHoldDuration contains exactly one event-hold duration unit.
+type EventHoldDuration struct {
+	Days  *uint `xml:"Days,omitempty"`
+	Years *uint `xml:"Years,omitempty"`
+}
+
+func validateEventHoldDuration(duration *EventHoldDuration) error {
+	if duration == nil {
+		return fmt.Errorf("event hold duration must be set")
+	}
+	if (duration.Days == nil) == (duration.Years == nil) {
+		return fmt.Errorf("exactly one of event hold duration days and years must be set")
+	}
+	if duration.Days != nil && (*duration.Days == 0 || *duration.Days > 36500) {
+		return fmt.Errorf("event hold duration days must be between 1 and 36500")
+	}
+	if duration.Years != nil && (*duration.Years == 0 || *duration.Years > 100) {
+		return fmt.Errorf("event hold duration years must be between 1 and 100")
+	}
+	return nil
+}
+
+func validateObjectEventHold(status *EventHoldStatus, duration *EventHoldDuration) error {
+	if status != nil && !status.IsValid() {
+		return fmt.Errorf("invalid event hold status `%v`", *status)
+	}
+	if status == nil {
+		if duration != nil {
+			return fmt.Errorf("event hold status must be set with a duration")
+		}
+		return nil
+	}
+	if *status == EventHoldDisabled {
+		if duration != nil {
+			return fmt.Errorf("event hold duration cannot be set when event hold is OFF")
+		}
+		return nil
+	}
+	return validateEventHoldDuration(duration)
+}
+
 // objectRetention - object retention specified in
 // https://docs.aws.amazon.com/AmazonS3/latest/API/Type_API_ObjectLockConfiguration.html
 type objectRetention struct {
-	XMLNS           string        `xml:"xmlns,attr,omitempty"`
-	XMLName         xml.Name      `xml:"Retention"`
-	Mode            RetentionMode `xml:"Mode,omitempty"`
-	RetainUntilDate *time.Time    `type:"timestamp" timestampFormat:"iso8601" xml:"RetainUntilDate,omitempty"`
+	XMLNS             string             `xml:"xmlns,attr,omitempty"`
+	XMLName           xml.Name           `xml:"Retention"`
+	Mode              RetentionMode      `xml:"Mode,omitempty"`
+	RetainUntilDate   *time.Time         `type:"timestamp" timestampFormat:"iso8601" xml:"RetainUntilDate,omitempty"`
+	EventHold         EventHoldStatus    `xml:"EventHold,omitempty"`
+	EventHoldDuration *EventHoldDuration `xml:"EventHoldDuration,omitempty"`
 }
 
 func newObjectRetention(mode *RetentionMode, date *time.Time) (*objectRetention, error) {
@@ -55,12 +120,29 @@ func newObjectRetention(mode *RetentionMode, date *time.Time) (*objectRetention,
 	return objectRetention, nil
 }
 
+func newObjectRetentionWithEventHold(mode *RetentionMode, date *time.Time, status *EventHoldStatus, duration *EventHoldDuration) (*objectRetention, error) {
+	retention, err := newObjectRetention(mode, date)
+	if err != nil {
+		return nil, err
+	}
+	if err = validateObjectEventHold(status, duration); err != nil {
+		return nil, err
+	}
+	if status != nil {
+		retention.EventHold = *status
+	}
+	retention.EventHoldDuration = duration
+	return retention, nil
+}
+
 // PutObjectRetentionOptions represents options specified by user for PutObject call
 type PutObjectRetentionOptions struct {
-	GovernanceBypass bool
-	Mode             *RetentionMode
-	RetainUntilDate  *time.Time
-	VersionID        string
+	GovernanceBypass  bool
+	Mode              *RetentionMode
+	RetainUntilDate   *time.Time
+	EventHold         *EventHoldStatus
+	EventHoldDuration *EventHoldDuration
+	VersionID         string
 }
 
 // PutObjectRetention sets the retention configuration for an object and specific version.
@@ -92,7 +174,7 @@ func (c *Client) PutObjectRetention(ctx context.Context, bucketName, objectName 
 		urlValues.Set("versionId", opts.VersionID)
 	}
 
-	retention, err := newObjectRetention(opts.Mode, opts.RetainUntilDate)
+	retention, err := newObjectRetentionWithEventHold(opts.Mode, opts.RetainUntilDate, opts.EventHold, opts.EventHoldDuration)
 	if err != nil {
 		return err
 	}
@@ -145,13 +227,20 @@ func (c *Client) PutObjectRetention(ctx context.Context, bucketName, objectName 
 //
 // Returns the retention mode (GOVERNANCE or COMPLIANCE), retain-until date, and any error.
 func (c *Client) GetObjectRetention(ctx context.Context, bucketName, objectName, versionID string) (mode *RetentionMode, retainUntilDate *time.Time, err error) {
+	mode, retainUntilDate, _, _, err = c.GetObjectRetentionWithEventHold(ctx, bucketName, objectName, versionID)
+	return mode, retainUntilDate, err
+}
+
+// GetObjectRetentionWithEventHold retrieves fixed and event-based retention
+// for an object or a specific object version.
+func (c *Client) GetObjectRetentionWithEventHold(ctx context.Context, bucketName, objectName, versionID string) (mode *RetentionMode, retainUntilDate *time.Time, eventHold *EventHoldStatus, eventHoldDuration *EventHoldDuration, err error) {
 	// Input validation.
 	if err := s3utils.CheckValidBucketName(bucketName); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	if err := s3utils.CheckValidObjectName(objectName); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	urlValues := make(url.Values)
 	urlValues.Set("retention", "")
@@ -167,17 +256,21 @@ func (c *Client) GetObjectRetention(ctx context.Context, bucketName, objectName,
 	})
 	defer closeResponse(resp)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	if resp != nil {
 		if resp.StatusCode != http.StatusOK {
-			return nil, nil, httpRespToErrorResponse(resp, bucketName, objectName)
+			return nil, nil, nil, nil, httpRespToErrorResponse(resp, bucketName, objectName)
 		}
 	}
 	retention := &objectRetention{}
 	if err = xml.NewDecoder(resp.Body).Decode(retention); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
-	return &retention.Mode, retention.RetainUntilDate, nil
+	if retention.EventHold != "" {
+		status := retention.EventHold
+		eventHold = &status
+	}
+	return &retention.Mode, retention.RetainUntilDate, eventHold, retention.EventHoldDuration, nil
 }

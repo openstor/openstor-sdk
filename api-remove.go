@@ -243,12 +243,18 @@ type RemoveObjectResult struct {
 
 // generateRemoveMultiObjects - generate the XML request for remove multi objects request
 func generateRemoveMultiObjectsRequest(objects []ObjectInfo) []byte {
+	return generateRemoveMultiObjectsRequestWithETag(objects, false)
+}
+
+func generateRemoveMultiObjectsRequestWithETag(objects []ObjectInfo, useETag bool) []byte {
 	delObjects := []deleteObject{}
 	for _, obj := range objects {
-		delObjects = append(delObjects, deleteObject{
-			Key:       obj.Key,
-			VersionID: obj.VersionID,
-		})
+		object := deleteObject{Key: obj.Key, VersionID: obj.VersionID}
+		if useETag {
+			etag := obj.ETag
+			object.ETag = &etag
+		}
+		delObjects = append(delObjects, object)
 	}
 	xmlBytes, _ := xml.Marshal(deleteMultiObjects{Objects: delObjects, Quiet: false})
 	return xmlBytes
@@ -297,6 +303,9 @@ func processRemoveMultiObjectsResponse(body io.Reader, resultCh chan<- RemoveObj
 // RemoveObjectsOptions represents options specified by user for RemoveObjects call
 type RemoveObjectsOptions struct {
 	GovernanceBypass bool
+
+	// UseETag serializes each ObjectInfo.ETag as a per-item delete condition.
+	UseETag bool
 }
 
 // RemoveObjects removes multiple objects from a bucket while
@@ -421,6 +430,10 @@ func hasInvalidXMLChar(str string) bool {
 func (c *Client) removeObjectsIter(ctx context.Context, bucketName string, objectsIter iter.Seq[ObjectInfo], yield func(RemoveObjectResult) bool, opts RemoveObjectsOptions) {
 	// NOTE: GCS does not support multi-object delete, use single DELETE requests.
 	if !c.useMultiDeleteForBulkDelete() {
+		if opts.UseETag {
+			yield(RemoveObjectResult{Err: errInvalidArgument("conditional ETag deletion requires multi-object delete support")})
+			return
+		}
 		c.removeObjectsSingleIter(ctx, bucketName, objectsIter, yield, opts)
 		return
 	}
@@ -442,7 +455,7 @@ func (c *Client) removeObjectsIter(ctx context.Context, bucketName string, objec
 		}
 
 		// Generate remove multi objects XML request
-		removeBytes := generateRemoveMultiObjectsRequest(batch)
+		removeBytes := generateRemoveMultiObjectsRequestWithETag(batch, opts.UseETag)
 		// Execute POST on bucket to remove objects.
 		resp, err := c.executeMethod(ctx, http.MethodPost, requestMetadata{
 			bucketName:       bucketName,
@@ -529,6 +542,16 @@ func (c *Client) removeObjectsIter(ctx context.Context, bucketName string, objec
 		}
 
 		if hasInvalidXMLChar(object.Key) {
+			if opts.UseETag {
+				if !yield(RemoveObjectResult{
+					ObjectName:      object.Key,
+					ObjectVersionID: object.VersionID,
+					Err:             errInvalidArgument("conditional ETag deletion requires an XML-safe object name"),
+				}) {
+					return
+				}
+				continue
+			}
 			// Use single DELETE so the object name will be in the request URL instead of the multi-delete XML document.
 			removeResult := c.removeObject(ctx, bucketName, object.Key, RemoveObjectOptions{
 				VersionID:        object.VersionID,
@@ -568,6 +591,16 @@ func (c *Client) removeObjects(ctx context.Context, bucketName string, objectsCh
 
 	// NOTE: GCS does not support multi-object delete, use single DELETE requests.
 	if !c.useMultiDeleteForBulkDelete() {
+		if opts.UseETag {
+			for object := range objectsCh {
+				resultCh <- RemoveObjectResult{
+					ObjectName:      object.Key,
+					ObjectVersionID: object.VersionID,
+					Err:             errInvalidArgument("conditional ETag deletion requires multi-object delete support"),
+				}
+			}
+			return
+		}
 		c.removeObjectsSingle(ctx, bucketName, objectsCh, resultCh, opts)
 		return
 	}
@@ -585,6 +618,14 @@ func (c *Client) removeObjects(ctx context.Context, bucketName string, objectsCh
 		// Try to gather 1000 entries
 		for object := range objectsCh {
 			if hasInvalidXMLChar(object.Key) {
+				if opts.UseETag {
+					resultCh <- RemoveObjectResult{
+						ObjectName:      object.Key,
+						ObjectVersionID: object.VersionID,
+						Err:             errInvalidArgument("conditional ETag deletion requires an XML-safe object name"),
+					}
+					continue
+				}
 				// Use single DELETE so the object name will be in the request URL instead of the multi-delete XML document.
 				removeResult := c.removeObject(ctx, bucketName, object.Key, RemoveObjectOptions{
 					VersionID:        object.VersionID,
@@ -625,7 +666,7 @@ func (c *Client) removeObjects(ctx context.Context, bucketName string, objectsCh
 		}
 
 		// Generate remove multi objects XML request
-		removeBytes := generateRemoveMultiObjectsRequest(batch)
+		removeBytes := generateRemoveMultiObjectsRequestWithETag(batch, opts.UseETag)
 		// Execute POST on bucket to remove objects.
 		resp, err := c.executeMethod(ctx, http.MethodPost, requestMetadata{
 			bucketName:           bucketName,
@@ -755,12 +796,17 @@ func (c *Client) abortFailedUpload(ctx context.Context, bucketName, objectName, 
 // abortMultipartUpload aborts a multipart upload for the given
 // uploadID, all previously uploaded parts are deleted.
 func (c *Client) abortMultipartUpload(ctx context.Context, bucketName, objectName, uploadID string) error {
+	_, err := c.abortMultipartUploadWithResult(ctx, bucketName, objectName, uploadID)
+	return err
+}
+
+func (c *Client) abortMultipartUploadWithResult(ctx context.Context, bucketName, objectName, uploadID string) (ObjectMultipartInfo, error) {
 	// Input validation.
 	if err := s3utils.CheckValidBucketName(bucketName); err != nil {
-		return err
+		return ObjectMultipartInfo{}, err
 	}
 	if err := s3utils.CheckValidObjectName(objectName); err != nil {
-		return err
+		return ObjectMultipartInfo{}, err
 	}
 
 	// Initialize url queries.
@@ -776,7 +822,7 @@ func (c *Client) abortMultipartUpload(ctx context.Context, bucketName, objectNam
 	})
 	defer closeResponse(resp)
 	if err != nil {
-		return err
+		return ObjectMultipartInfo{}, err
 	}
 	if resp != nil {
 		if resp.StatusCode != http.StatusNoContent {
@@ -796,10 +842,14 @@ func (c *Client) abortMultipartUpload(ctx context.Context, bucketName, objectNam
 					Region:     resp.Header.Get("x-amz-bucket-region"),
 				}
 			default:
-				return httpRespToErrorResponse(resp, bucketName, objectName)
+				return ObjectMultipartInfo{}, httpRespToErrorResponse(resp, bucketName, objectName)
 			}
-			return errorResponse
+			return ObjectMultipartInfo{}, errorResponse
 		}
 	}
-	return nil
+	result := ObjectMultipartInfo{Key: objectName, UploadID: uploadID}
+	if resp != nil {
+		result.VersionID = resp.Header.Get(amzVersionID)
+	}
+	return result, nil
 }
