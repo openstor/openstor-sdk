@@ -39,23 +39,46 @@ import (
 //	    fmt.Println(message)
 //	}
 func (c *Client) ListBuckets(ctx context.Context) ([]BucketInfo, error) {
-	// Execute GET on service.
-	resp, err := c.executeMethod(ctx, http.MethodGet, requestMetadata{contentSHA256Hex: emptySHA256Hex})
-	defer closeResponse(resp)
-	if err != nil {
-		return nil, err
-	}
-	if resp != nil {
-		if resp.StatusCode != http.StatusOK {
-			return nil, httpRespToErrorResponse(resp, "", "")
+	fetchBuckets := func(continuationToken string) ([]BucketInfo, string, error) {
+		metadata := requestMetadata{contentSHA256Hex: emptySHA256Hex}
+		if continuationToken != "" {
+			metadata.queryValues = url.Values{}
+			metadata.queryValues.Set("continuation-token", continuationToken)
 		}
+
+		resp, err := c.executeMethod(ctx, http.MethodGet, metadata)
+		defer closeResponse(resp)
+		if err != nil {
+			return nil, "", err
+		}
+		if resp != nil && resp.StatusCode != http.StatusOK {
+			return nil, "", httpRespToErrorResponse(resp, "", "")
+		}
+		result := listAllMyBucketsResult{}
+		if err = xmlDecoder(resp.Body, &result); err != nil {
+			return nil, "", err
+		}
+		return result.Buckets.Bucket, result.ContinuationToken, nil
 	}
-	listAllMyBucketsResult := listAllMyBucketsResult{}
-	err = xmlDecoder(resp.Body, &listAllMyBucketsResult)
-	if err != nil {
-		return nil, err
+
+	var buckets []BucketInfo
+	var continuationToken string
+	seenTokens := make(map[string]struct{})
+	for {
+		page, nextToken, err := fetchBuckets(continuationToken)
+		if err != nil {
+			return nil, err
+		}
+		buckets = append(buckets, page...)
+		if nextToken == "" {
+			return buckets, nil
+		}
+		if _, seen := seenTokens[nextToken]; seen {
+			return nil, fmt.Errorf("openstor: ListBuckets continuation token %q repeated without progress", nextToken)
+		}
+		seenTokens[nextToken] = struct{}{}
+		continuationToken = nextToken
 	}
-	return listAllMyBucketsResult.Buckets.Bucket, nil
 }
 
 // ListDirectoryBuckets list all buckets owned by this authenticated user.
