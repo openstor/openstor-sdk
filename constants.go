@@ -115,24 +115,24 @@ const (
 
 	// Replication status
 	amzBucketReplicationStatus = "X-Amz-Replication-Status"
-	// Minio specific Replication/lifecycle transition extension
-	minIOBucketSourceMTime = "X-Minio-Source-Mtime"
+	// OpenStor specific Replication/lifecycle transition extension
+	minIOBucketSourceMTime = "X-OpenStor-Source-Mtime"
 
-	minIOBucketSourceETag              = "X-Minio-Source-Etag"
-	minIOBucketReplicationDeleteMarker = "X-Minio-Source-DeleteMarker"
-	minIOBucketReplicationProxyRequest = "X-Minio-Source-Proxy-Request"
-	minIOBucketReplicationRequest      = "X-Minio-Source-Replication-Request"
-	minIOBucketReplicationCheck        = "X-Minio-Source-Replication-Check"
+	minIOBucketSourceETag              = "X-OpenStor-Source-Etag"
+	minIOBucketReplicationDeleteMarker = "X-OpenStor-Source-DeleteMarker"
+	minIOBucketReplicationProxyRequest = "X-OpenStor-Source-Proxy-Request"
+	minIOBucketReplicationRequest      = "X-OpenStor-Source-Replication-Request"
+	minIOBucketReplicationCheck        = "X-OpenStor-Source-Replication-Check"
 
 	// Header indicates last tag update time on source
-	minIOBucketReplicationTaggingTimestamp = "X-Minio-Source-Replication-Tagging-Timestamp"
+	minIOBucketReplicationTaggingTimestamp = "X-OpenStor-Source-Replication-Tagging-Timestamp"
 	// Header indicates last retention update time on source
-	minIOBucketReplicationObjectRetentionTimestamp = "X-Minio-Source-Replication-Retention-Timestamp"
+	minIOBucketReplicationObjectRetentionTimestamp = "X-OpenStor-Source-Replication-Retention-Timestamp"
 	// Header indicates last legalhold update time on source
-	minIOBucketReplicationObjectLegalHoldTimestamp = "X-Minio-Source-Replication-LegalHold-Timestamp"
-	minIOForceDelete                               = "x-minio-force-delete"
+	minIOBucketReplicationObjectLegalHoldTimestamp = "X-OpenStor-Source-Replication-LegalHold-Timestamp"
+	minIOForceDelete                               = "x-openstor-force-delete"
 	// Header indicates delete marker replication request can be sent by source now.
-	minioTgtReplicationReady = "X-Minio-Replication-Ready"
+	minioTgtReplicationReady = "X-OpenStor-Replication-Ready"
 	// Header asks if delete marker replication request can be sent by source now.
-	isMinioTgtReplicationReady = "X-Minio-Check-Replication-Ready"
+	isMinioTgtReplicationReady = "X-OpenStor-Check-Replication-Ready"
 )
