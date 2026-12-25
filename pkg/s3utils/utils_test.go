@@ -231,6 +231,8 @@ func TestIsAmazonEndpoint(t *testing.T) {
 		{"https://s3..amazonaws.com", false},
 		{"https://s3.dualstack.us-west-1.amazonaws.com.cn", false},
 		{"https://s3..us-west-1.amazonaws.com.cn", false},
+		{"https://s3XamazonawsXcom", false},
+		{"https://s3.us-west-1Xamazonaws.com", false},
 		// valid inputs.
 		{"https://s3.amazonaws.com", true},
 		{"https://s3-external-1.amazonaws.com", true},
