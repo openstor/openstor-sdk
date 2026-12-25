@@ -23,6 +23,8 @@ type Static struct {
 	Value
 }
 
+// NewStaticV4 returns a pointer to a new Credentials object wrapping
+// static credentials with SignatureV4.
 func NewStaticV4(id, secret, token string) *Credentials {
 	return NewStatic(id, secret, token, SignatureV4)
 }

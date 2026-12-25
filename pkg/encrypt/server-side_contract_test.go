@@ -53,7 +53,6 @@ func TestManagedEncryptionHeaders(t *testing.T) {
 	if SSE(nil) != nil || SSECopy(nil) != nil {
 		t.Error("nil encryption unexpectedly wrapped")
 	}
-
 }
 
 func TestDefaultPBKDFProducesCustomerEncryptionKey(t *testing.T) {
