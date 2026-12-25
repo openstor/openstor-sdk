@@ -6,3 +6,5 @@ functional_tests
 .idea
 vendor/
 .branch-validate/
+
+.worktrees/
