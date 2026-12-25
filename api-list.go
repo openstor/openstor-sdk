@@ -107,8 +107,8 @@ func (c *Client) ListDirectoryBuckets(ctx context.Context) (iter.Seq2[BucketInfo
 					return
 				}
 			}
-			if token == "" {
-				// nothing to continue
+			if token == "" || token == continuationToken {
+				// Empty and repeated tokens both terminate pagination.
 				return
 			}
 			continuationToken = token

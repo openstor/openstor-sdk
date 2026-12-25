@@ -310,11 +310,11 @@ func (a completedParts) Less(i, j int) bool { return a[i].PartNumber < a[j].Part
 //   - For size input as -1 PutObject does a multipart Put operation
 //     until input stream reaches EOF. Maximum object size that can
 //     be uploaded through this operation will be 5TiB by default.
-//     For larger objects (up to ~48.83TiB), set PutObjectOptions.PartSize
+//     For larger objects (up to 50 TB by default), set PutObjectOptions.PartSize
 //     to control memory usage and enable uploads beyond 5TiB.
 //
-//     The ~48.83TiB ceiling is the product of the client's max part size and
-//     max parts count, both of which follow Options.UploadLimits.
+//     The effective ceiling is the smaller of UploadLimits.MaxObjectSize and
+//     the product of the client's max part size and max parts count.
 //
 //     WARNING: Passing down '-1' will use memory and these cannot
 //     be reused for best outcomes for PutObject(), pass the size always.
@@ -461,10 +461,7 @@ func (c *Client) putObjectMultipartStreamNoLength(ctx context.Context, bucketNam
 			crc.Write(buf[:length])
 			cSum := crc.Sum(nil)
 			customHeader.Set(opts.AutoChecksum.Key(), base64.StdEncoding.EncodeToString(cSum))
-			customHeader.Set(amzChecksumAlgo, opts.AutoChecksum.String())
-			if opts.AutoChecksum.FullObjectRequested() {
-				customHeader.Set(amzChecksumMode, ChecksumFullObjectMode.String())
-			}
+			addUploadPartAutoChecksumHeaders(customHeader, opts.AutoChecksum)
 		}
 
 		// Update progress reader appropriately to the latest offset

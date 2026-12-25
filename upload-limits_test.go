@@ -45,7 +45,7 @@ func TestUploadLimitsDefaults(t *testing.T) {
 		{"maxPartSize", l.maxPartSize(), 5 * 1024 * 1024 * 1024},
 		{"maxPartsCount", l.maxPartsCount(), 10000},
 		{"maxSinglePutObjectSize", l.maxSinglePutObjectSize(), 5 * 1024 * 1024 * 1024},
-		{"maxObjectSize", l.maxObjectSize(), 5 * 1024 * 1024 * 1024 * 10000},
+		{"maxObjectSize", l.maxObjectSize(), 50_000_000_000_000},
 	} {
 		if tc.got != tc.want {
 			t.Errorf("%s: got %d, want %d", tc.name, tc.got, tc.want)
@@ -65,7 +65,7 @@ func TestUploadLimitsPartialOverride(t *testing.T) {
 	if got := l.minPartSize(); got != defaultMinPartSize {
 		t.Errorf("minPartSize: got %d, want %d", got, int64(defaultMinPartSize))
 	}
-	if got, want := l.maxObjectSize(), int64(defaultMaxPartSize)*100000; got != want {
+	if got, want := l.maxObjectSize(), int64(50_000_000_000_000); got != want {
 		t.Errorf("maxObjectSize: got %d, want %d", got, want)
 	}
 }
@@ -82,8 +82,70 @@ func TestUploadLimitsZeroValueClient(t *testing.T) {
 				size, gotParts, gotPart, gotLast, gotErr, wantParts, wantPart, wantLast, wantErr)
 		}
 	}
-	if got := c.limits.maxObjectSize(); got != int64(defaultMaxPartSize)*defaultMaxPartsCount {
-		t.Errorf("maxObjectSize: got %d, want %d", got, int64(defaultMaxPartSize)*defaultMaxPartsCount)
+	if got := c.limits.maxObjectSize(); got != int64(50_000_000_000_000) {
+		t.Errorf("maxObjectSize: got %d, want %d", got, int64(50_000_000_000_000))
+	}
+}
+
+func TestUploadLimitsObjectCeilingBelowPartLayoutCapacity(t *testing.T) {
+	const objectCeiling = int64(50_000_000_000_000)
+	const partLayoutCapacity = int64(defaultMaxPartSize) * defaultMaxPartsCount
+	if partLayoutCapacity != 53_687_091_200_000 || partLayoutCapacity <= objectCeiling {
+		t.Fatalf("test capacity arithmetic is wrong: part layout %d, object ceiling %d", partLayoutCapacity, objectCeiling)
+	}
+	limits := UploadLimits{}
+	if _, _, _, err := limits.optimalPartInfo(objectCeiling, 0); err != nil {
+		t.Fatalf("50 TB object does not fit the default part layout: %v", err)
+	}
+	if _, _, _, err := limits.optimalPartInfo(objectCeiling+1, 0); err == nil {
+		t.Fatal("default limits accepted an object above 50 TB")
+	}
+}
+
+func TestUploadLimitsUnknownSizeRetainsFiveTiBEstimate(t *testing.T) {
+	totalParts, partSize, lastPartSize, err := (UploadLimits{}).optimalPartInfo(-1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const fiveTiB = int64(5) * 1024 * 1024 * 1024 * 1024
+	if got := int64(totalParts-1)*partSize + lastPartSize; got != fiveTiB {
+		t.Fatalf("unknown-size layout covers %d bytes, want the 5 TiB memory estimate %d", got, fiveTiB)
+	}
+}
+
+func TestUploadLimitsUnknownConfiguredPartHonorsObjectCeiling(t *testing.T) {
+	totalParts, partSize, lastPartSize, err := (UploadLimits{}).optimalPartInfo(-1, uint64(defaultMaxPartSize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const objectCeiling = int64(50_000_000_000_000)
+	if got := int64(totalParts-1)*partSize + lastPartSize; got != objectCeiling {
+		t.Fatalf("unknown-size layout with an explicit part size covers %d bytes, want the 50 TB object ceiling %d", got, objectCeiling)
+	}
+}
+
+func TestUploadLimitsExplicitObjectCeiling(t *testing.T) {
+	const partLayoutCapacity = int64(defaultMaxPartSize) * defaultMaxPartsCount
+	for _, tc := range []struct {
+		name   string
+		limits UploadLimits
+		want   int64
+	}{
+		{name: "lower explicit ceiling", limits: UploadLimits{MinPartSize: 1, MaxPartSize: 128, MaxPartsCount: 100, MaxObjectSize: 1024}, want: 1024},
+		{name: "raised to part layout capacity", limits: UploadLimits{MaxObjectSize: partLayoutCapacity}, want: partLayoutCapacity},
+		{name: "part layout still caps a higher object ceiling", limits: UploadLimits{MaxObjectSize: partLayoutCapacity + 1}, want: partLayoutCapacity},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.limits.maxObjectSize(); got != tc.want {
+				t.Fatalf("maxObjectSize = %d, want %d", got, tc.want)
+			}
+			if _, _, _, err := tc.limits.optimalPartInfo(tc.want, 0); err != nil {
+				t.Fatalf("object at the effective ceiling was rejected: %v", err)
+			}
+			if _, _, _, err := tc.limits.optimalPartInfo(tc.want+1, 0); err == nil {
+				t.Fatal("object above the effective ceiling was accepted")
+			}
+		})
 	}
 }
 
@@ -101,11 +163,13 @@ func TestUploadLimitsValidate(t *testing.T) {
 			MaxPartSize:            64 * 1024 * 1024 * 1024,
 			MaxPartsCount:          100000,
 			MaxSinglePutObjectSize: 64 * 1024 * 1024 * 1024,
+			MaxObjectSize:          100_000_000_000_000,
 		}, false},
 		{"negative MinPartSize", UploadLimits{MinPartSize: -1}, true},
 		{"negative MaxPartSize", UploadLimits{MaxPartSize: -1}, true},
 		{"negative MaxPartsCount", UploadLimits{MaxPartsCount: -1}, true},
 		{"negative MaxSinglePutObjectSize", UploadLimits{MaxSinglePutObjectSize: -1}, true},
+		{"negative MaxObjectSize", UploadLimits{MaxObjectSize: -1}, true},
 		// MaxPartSize below the default 5MiB floor.
 		{"max part size under default min", UploadLimits{MaxPartSize: 1024}, true},
 		{"min above max", UploadLimits{MinPartSize: 1024 * 1024 * 1024, MaxPartSize: 1024 * 1024}, true},
@@ -310,7 +374,7 @@ func TestUploadLimitsRejectsUnrepresentableMaxPartSize(t *testing.T) {
 
 	// The same for the parts count: an accepted MaxPartsCount must still yield a
 	// layout whose part count is a usable int.
-	parts := UploadLimits{MinPartSize: 1, MaxPartSize: 1, MaxPartsCount: 1 << 53}
+	parts := UploadLimits{MinPartSize: 1, MaxPartSize: 1, MaxPartsCount: 1 << 53, MaxObjectSize: 1 << 53}
 	if err := parts.validate(); err != nil {
 		t.Fatalf("validate() rejected a representable MaxPartsCount: %v", err)
 	}
@@ -372,6 +436,7 @@ func TestClientUploadLimitsAccessor(t *testing.T) {
 		MaxPartSize:            fiveTiB,
 		MaxPartsCount:          defaultMaxPartsCount,
 		MaxSinglePutObjectSize: fiveTiB,
+		MaxObjectSize:          50_000_000_000_000,
 	}
 	if got := c.UploadLimits(); got != want {
 		t.Errorf("UploadLimits() = %+v, want %+v", got, want)
@@ -395,6 +460,7 @@ func TestClientUploadLimitsAccessor(t *testing.T) {
 		MaxPartSize:            defaultMaxPartSize,
 		MaxPartsCount:          defaultMaxPartsCount,
 		MaxSinglePutObjectSize: defaultMaxSinglePutObjectSize,
+		MaxObjectSize:          50_000_000_000_000,
 	}
 	plain, err := New("play.min.io", &Options{Creds: credentials.NewStaticV4("id", "secret", "")})
 	if err != nil {

@@ -53,6 +53,40 @@ func TestListDirectoryBucketsFollowsOpaqueContinuationToken(t *testing.T) {
 	}
 }
 
+func TestDirectoryBucketsStopsOnRepeatedContinuationToken(t *testing.T) {
+	var requests atomic.Int32
+	client := newTestStatClient(t, func(w http.ResponseWriter, r *http.Request) {
+		request := requests.Add(1)
+		switch request {
+		case 1:
+			_, _ = io.WriteString(w, `<ListDirectoryBucketsResult><Buckets><Bucket><Name>first--zone--x-s3</Name></Bucket></Buckets><ContinuationToken>repeated</ContinuationToken></ListDirectoryBucketsResult>`)
+		case 2:
+			if got := r.URL.Query().Get("continuation-token"); got != "repeated" {
+				t.Errorf("continuation token = %q, want repeated", got)
+			}
+			_, _ = io.WriteString(w, `<ListDirectoryBucketsResult><Buckets><Bucket><Name>second--zone--x-s3</Name></Bucket></Buckets><ContinuationToken>repeated</ContinuationToken></ListDirectoryBucketsResult>`)
+		default:
+			t.Errorf("repeated continuation token caused request %d", request)
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `<Error><Code>InvalidContinuationToken</Code></Error>`)
+		}
+	})
+	sequence, err := client.ListDirectoryBuckets(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for entry, err := range sequence {
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, entry.Name)
+	}
+	if want := []string{"first--zone--x-s3", "second--zone--x-s3"}; !slices.Equal(names, want) || requests.Load() != 2 {
+		t.Fatalf("directory names = %v, requests = %d; want %v and termination after two requests", names, requests.Load(), want)
+	}
+}
+
 func TestListObjectsV1DecodesKeysAndUsesNextMarker(t *testing.T) {
 	client := newTestStatClient(t, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()

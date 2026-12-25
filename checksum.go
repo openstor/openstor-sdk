@@ -31,6 +31,7 @@ import (
 	"math/bits"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/cespare/xxhash/v2"
@@ -535,7 +536,7 @@ func (c ChecksumType) CompositeChecksum(p []ObjectPart) (*Checksum, error) {
 	c = c.Base()
 	crcBytes := make([]byte, 0, len(p)*c.RawByteLen())
 	for _, part := range p {
-		pCrc, err := part.ChecksumRaw(c)
+		pCrc, err := compositePartChecksumRaw(part, c, len(p))
 		if err != nil {
 			return nil, err
 		}
@@ -544,6 +545,31 @@ func (c ChecksumType) CompositeChecksum(p []ObjectPart) (*Checksum, error) {
 	h := c.Hasher()
 	h.Write(crcBytes)
 	return &Checksum{Type: c, r: h.Sum(nil)}, nil
+}
+
+func compositePartChecksumRaw(part ObjectPart, checksumType ChecksumType, partCount int) ([]byte, error) {
+	encoded := part.Checksum(checksumType)
+	if encoded == "" {
+		return nil, errors.New("no checksum set")
+	}
+	if separator := strings.LastIndexByte(encoded, '-'); separator >= 0 {
+		count, err := strconv.Atoi(encoded[separator+1:])
+		if err != nil {
+			return nil, fmt.Errorf("invalid composite checksum part count: %w", err)
+		}
+		if count != partCount {
+			return nil, fmt.Errorf("composite checksum part count %d does not match part count %d", count, partCount)
+		}
+		encoded = encoded[:separator]
+	}
+	decoded, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil, err
+	}
+	if len(decoded) != checksumType.RawByteLen() {
+		return nil, errors.New("checksum length mismatch")
+	}
+	return decoded, nil
 }
 
 // FullObjectChecksum will return the full object checksum from provided parts.
@@ -642,26 +668,40 @@ func addAutoChecksumHeaders(opts *PutObjectOptions) {
 	}
 }
 
+func addUploadPartAutoChecksumHeaders(header http.Header, checksumType ChecksumType) {
+	header.Set(amzChecksumAlgo, checksumType.String())
+	mode := ChecksumCompositeMode
+	if checksumType.FullObjectRequested() {
+		mode = ChecksumFullObjectMode
+	}
+	header.Set(amzChecksumMode, mode.String())
+}
+
 func applyAutoChecksum(opts *PutObjectOptions, allParts []ObjectPart) {
 	if !opts.AutoChecksum.IsSet() {
 		return
 	}
+	var encoded, mode string
 	if opts.AutoChecksum.CanComposite() && !opts.AutoChecksum.Is(ChecksumFullObject) {
-		// Add composite hash of hashes.
+		// Add composite hash of hashes, including the selected part count.
 		crc, err := opts.AutoChecksum.CompositeChecksum(allParts)
 		if err == nil {
-			opts.UserMetadata = map[string]string{
-				opts.AutoChecksum.Key(): crc.Encoded(),
-				amzChecksumMode:         ChecksumCompositeMode.String(),
-			}
+			encoded = crc.Encoded() + "-" + strconv.Itoa(len(allParts))
+			mode = ChecksumCompositeMode.String()
 		}
 	} else if opts.AutoChecksum.CanMergeCRC() {
 		crc, err := opts.AutoChecksum.FullObjectChecksum(allParts)
 		if err == nil {
-			opts.UserMetadata = map[string]string{
-				opts.AutoChecksum.Key(): crc.Encoded(),
-				amzChecksumMode:         ChecksumFullObjectMode.String(),
-			}
+			encoded = crc.Encoded()
+			mode = ChecksumFullObjectMode.String()
 		}
 	}
+	if encoded == "" {
+		return
+	}
+	if opts.UserMetadata == nil {
+		opts.UserMetadata = make(map[string]string, 2)
+	}
+	opts.UserMetadata[opts.AutoChecksum.Key()] = encoded
+	opts.UserMetadata[amzChecksumMode] = mode
 }

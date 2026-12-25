@@ -69,7 +69,7 @@ func isReadAt(reader io.Reader) (ok bool) {
 //
 //	maxPartsCount - 10000
 //	minPartSize - 16MiB
-//	maxObjectSize - ~48.83TiB (maxPartSize * maxPartsCount)
+//	maxObjectSize - 50 TB by default, also bounded by maxPartSize * maxPartsCount
 //
 // A Client created with Options.UploadLimits uses its own limits instead of
 // these, so its part layout may differ from what this function returns.
@@ -137,9 +137,9 @@ func (l UploadLimits) optimalPartInfo(objectSize int64, configuredPartSize uint6
 
 		partSizeFlt = float64(configuredPartSize)
 		if unknownSize {
-			// If input has unknown size and part size is configured
-			// keep it to maximum allowed as per the max parts count.
-			objectSize = int64(configuredPartSize) * maxPartsCount
+			// An explicit part size permits uploads beyond the 5 TiB memory
+			// estimate, but never beyond the effective object ceiling.
+			objectSize = min(int64(configuredPartSize)*maxPartsCount, maxObjectSize)
 		}
 	} else {
 		// Round to a multiple of the internal threshold, but never below a

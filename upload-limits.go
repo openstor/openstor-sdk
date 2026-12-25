@@ -19,6 +19,9 @@ package openstor
 
 import "math"
 
+// defaultMaxObjectSize is the S3 logical object ceiling: 50 TB (decimal).
+const defaultMaxObjectSize = int64(50_000_000_000_000)
+
 // UploadLimits overrides the upload limits the client enforces before sending
 // a request. The defaults are the limits Amazon S3 imposes; only raise them
 // when the remote endpoint is known to accept the larger values.
@@ -40,10 +43,15 @@ type UploadLimits struct {
 	MaxPartSize int64
 
 	// MaxPartsCount is the maximum number of parts in a single multipart
-	// upload. Together with MaxPartSize this caps the object size the client
-	// is willing to upload. Defaults to 10000, and may not exceed 2^53
-	// because the part layout is computed in float64.
+	// upload. Together with MaxPartSize this caps the part-layout capacity.
+	// Defaults to 10000, and may not exceed 2^53 because the part layout is
+	// computed in float64.
 	MaxPartsCount int64
+
+	// MaxObjectSize is the largest logical object the client will upload.
+	// Defaults to 50 TB (50,000,000,000,000 bytes). The effective ceiling is
+	// the smaller of this value and MaxPartSize * MaxPartsCount.
+	MaxObjectSize int64
 
 	// MaxSinglePutObjectSize is the largest object the remote accepts in a
 	// single PUT. Defaults to 5 GiB.
@@ -68,6 +76,7 @@ func (c *Client) UploadLimits() UploadLimits {
 		MinPartSize:            c.limits.minPartSize(),
 		MaxPartSize:            c.limits.maxPartSize(),
 		MaxPartsCount:          c.limits.maxPartsCount(),
+		MaxObjectSize:          c.limits.configuredMaxObjectSize(),
 		MaxSinglePutObjectSize: c.limits.maxSinglePutObjectSize(),
 	}
 }
@@ -103,10 +112,22 @@ func (l UploadLimits) maxSinglePutObjectSize() int64 {
 	return defaultMaxSinglePutObjectSize
 }
 
-// maxObjectSize is the largest object that can be uploaded as a multipart
-// upload, ~48.83TiB with the default limits.
-func (l UploadLimits) maxObjectSize() int64 {
+func (l UploadLimits) configuredMaxObjectSize() int64 {
+	if l.MaxObjectSize > 0 {
+		return l.MaxObjectSize
+	}
+	return defaultMaxObjectSize
+}
+
+// maxPartLayoutSize is the largest object representable by the part limits.
+func (l UploadLimits) maxPartLayoutSize() int64 {
 	return l.maxPartSize() * l.maxPartsCount()
+}
+
+// maxObjectSize is the effective object ceiling, bounded independently by the
+// logical object limit and the capacity of the configured part layout.
+func (l UploadLimits) maxObjectSize() int64 {
+	return min(l.configuredMaxObjectSize(), l.maxPartLayoutSize())
 }
 
 func (l UploadLimits) validate() error {
@@ -117,6 +138,7 @@ func (l UploadLimits) validate() error {
 		{"MinPartSize", l.MinPartSize},
 		{"MaxPartSize", l.MaxPartSize},
 		{"MaxPartsCount", l.MaxPartsCount},
+		{"MaxObjectSize", l.MaxObjectSize},
 		{"MaxSinglePutObjectSize", l.MaxSinglePutObjectSize},
 	} {
 		if f.value < 0 {

@@ -187,7 +187,9 @@ func (c *Client) putObjectMultipartStreamFromReadAt(ctx context.Context, bucketN
 
 				sectionReader := newHook(io.NewSectionReader(reader, readOffset, partSize), opts.Progress)
 				trailer := make(http.Header, 1)
+				customHeader := make(http.Header, 2)
 				if withChecksum {
+					addUploadPartAutoChecksumHeaders(customHeader, opts.AutoChecksum)
 					crc := opts.AutoChecksum.Hasher()
 					trailer.Set(opts.AutoChecksum.Key(), base64.StdEncoding.EncodeToString(crc.Sum(nil)))
 					sectionReader = newHashReaderWrapper(sectionReader, crc, func(hash []byte) {
@@ -206,6 +208,7 @@ func (c *Client) putObjectMultipartStreamFromReadAt(ctx context.Context, bucketN
 					sse:          opts.ServerSideEncryption,
 					streamSha256: !opts.DisableContentSha256,
 					sha256Hex:    "",
+					customHeader: customHeader,
 					trailer:      trailer,
 				}
 				objPart, err := c.uploadPart(ctx, p)
@@ -371,10 +374,7 @@ func (c *Client) putObjectMultipartStreamOptionalChecksum(ctx context.Context, b
 			crc.Write(buf[:length])
 			cSum := crc.Sum(nil)
 			customHeader.Set(opts.AutoChecksum.Key(), base64.StdEncoding.EncodeToString(cSum))
-			customHeader.Set(amzChecksumAlgo, opts.AutoChecksum.String())
-			if opts.AutoChecksum.FullObjectRequested() {
-				customHeader.Set(amzChecksumMode, ChecksumFullObjectMode.String())
-			}
+			addUploadPartAutoChecksumHeaders(customHeader, opts.AutoChecksum)
 		}
 
 		// Update progress reader appropriately to the latest offset
@@ -544,10 +544,7 @@ func (c *Client) putObjectMultipartStreamParallel(ctx context.Context, bucketNam
 				crc.Write(buf[:length])
 				cSum := crc.Sum(nil)
 				customHeader.Set(opts.AutoChecksum.Key(), base64.StdEncoding.EncodeToString(cSum))
-				customHeader.Set(amzChecksumAlgo, opts.AutoChecksum.String())
-				if opts.AutoChecksum.FullObjectRequested() {
-					customHeader.Set(amzChecksumMode, ChecksumFullObjectMode.String())
-				}
+				addUploadPartAutoChecksumHeaders(customHeader, opts.AutoChecksum)
 			}
 
 			// Avoid declaring variables in the for loop
