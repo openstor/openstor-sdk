@@ -10,8 +10,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/klauspost/compress v1.21.0
 	github.com/klauspost/crc32 v1.3.0
-	github.com/openstor/openstor-kits/crc64nvme v1.1.7
-	github.com/openstor/openstor-kits/md5-simd v1.2.5
+	github.com/openstor/openstor-kits v1.0.0
 	github.com/rs/xid v1.6.0
 	github.com/tinylib/msgp v1.6.5
 	github.com/zeebo/xxh3 v1.2.1

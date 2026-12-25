@@ -329,10 +329,8 @@ github.com/onsi/ginkgo/v2 v2.39.1 h1:5prmLnifnB7rXz1RUSTypyImPuc203pM0Kg0PDZpCuc
 github.com/onsi/ginkgo/v2 v2.39.1/go.mod h1:g2QOFkfSCmiM4V6Vid5+ncrIvGhyeiyFwAM7bCwzAJg=
 github.com/onsi/gomega v1.47.1 h1:hvTCTCs/JZqbYhrlTrl+91hRXaHVSAO+seLwUCcsJL0=
 github.com/onsi/gomega v1.47.1/go.mod h1:1AlNjg7LlWHAPZ1sb4dQZajlE80od5Z2gJzxToZVsxk=
-github.com/openstor/openstor-kits/crc64nvme v1.1.7 h1:8L4MD9QGKTM6t8Jl52jMaYqClZPROeD7suaKXgg8KKk=
-github.com/openstor/openstor-kits/crc64nvme v1.1.7/go.mod h1:d2z/4fN6iCOh4ahjNGbvuyUl7s/bDv5LY0PDFsAcMtI=
-github.com/openstor/openstor-kits/md5-simd v1.2.5 h1:/QHW7BsiPz/z8f44rbq/q1qGqf1wPs+Qb3xAaNqQsB0=
-github.com/openstor/openstor-kits/md5-simd v1.2.5/go.mod h1:CoPjopogb967xuxVfzx2gWhy+OkIs3dXftqlyy14fp8=
+github.com/openstor/openstor-kits v1.0.0 h1:y1QvDE5hkue71QJSUS1UqaLj5cUTTsfmddkWkvLH4dM=
+github.com/openstor/openstor-kits v1.0.0/go.mod h1:qOnpfpxGNJ/nTQ+t7eVgNQNEc8K+klxy+0fJnhfgiCY=
 github.com/otiai10/copy v1.2.0/go.mod h1:rrF5dJ5F0t/EWSYODDu4j9/vEeYHMkc8jt0zJChqQWw=
 github.com/otiai10/copy v1.14.1 h1:5/7E6qsUMBaH5AnQ0sSLzzTg1oTECmcCmT6lvF45Na8=
 github.com/otiai10/copy v1.14.1/go.mod h1:oQwrEDDOci3IM8dJF0d8+jnbfPDllW6vUjNc3DoZm9I=

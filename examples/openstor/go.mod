@@ -2,7 +2,7 @@ module github.com/openstor/openstor-sdk/examples/openstor
 
 go 1.27.5
 
-require github.com/openstor/openstor-sdk/v8 v8.0.0
+require github.com/openstor/openstor-sdk/v8 v8.0.1
 
 require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
@@ -11,8 +11,7 @@ require (
 	github.com/klauspost/compress v1.21.0 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/klauspost/crc32 v1.3.0 // indirect
-	github.com/openstor/openstor-kits/crc64nvme v1.1.7 // indirect
-	github.com/openstor/openstor-kits/md5-simd v1.2.5 // indirect
+	github.com/openstor/openstor-kits v1.0.0 // indirect
 	github.com/philhofer/fwd v1.2.1 // indirect
 	github.com/rs/xid v1.6.0 // indirect
 	github.com/tinylib/msgp v1.6.5 // indirect

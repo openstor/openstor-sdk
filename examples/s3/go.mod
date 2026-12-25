@@ -4,8 +4,8 @@ go 1.27.5
 
 require (
 	github.com/cheggaaa/pb/v3 v3.3.0
-	github.com/openstor/openstor-kits/sio v0.5.8
-	github.com/openstor/openstor-sdk/v8 v8.0.0
+	github.com/openstor/openstor-kits v1.0.0
+	github.com/openstor/openstor-sdk/v8 v8.0.1
 	golang.org/x/crypto v0.62.0
 )
 
@@ -22,8 +22,6 @@ require (
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/mattn/go-runewidth v0.0.34 // indirect
-	github.com/openstor/openstor-kits/crc64nvme v1.1.7 // indirect
-	github.com/openstor/openstor-kits/md5-simd v1.2.5 // indirect
 	github.com/philhofer/fwd v1.2.1 // indirect
 	github.com/rs/xid v1.6.0 // indirect
 	github.com/tinylib/msgp v1.6.5 // indirect
