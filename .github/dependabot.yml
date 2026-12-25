@@ -1,6 +1,36 @@
 version: 2
 
 updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      go-dependencies:
+        patterns:
+          - "*"
+
+  - package-ecosystem: gomod
+    directory: /examples/openstor
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      example-dependencies:
+        patterns:
+          - "*"
+
+  - package-ecosystem: gomod
+    directory: /examples/s3
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      example-dependencies:
+        patterns:
+          - "*"
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
