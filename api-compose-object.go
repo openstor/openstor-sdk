@@ -262,30 +262,7 @@ func (c *Client) copyObjectDo(ctx context.Context, srcBucket, srcObject, destBuc
 	for k, v := range metadata {
 		headers.Set(k, v)
 	}
-	if !dstOpts.Internal.ReplicationStatus.Empty() {
-		headers.Set(amzBucketReplicationStatus, string(dstOpts.Internal.ReplicationStatus))
-	}
-	if !dstOpts.Internal.SourceMTime.IsZero() {
-		headers.Set(minIOBucketSourceMTime, dstOpts.Internal.SourceMTime.Format(time.RFC3339Nano))
-	}
-	if dstOpts.Internal.SourceETag != "" {
-		headers.Set(minIOBucketSourceETag, dstOpts.Internal.SourceETag)
-	}
-	if dstOpts.Internal.ReplicationRequest {
-		headers.Set(minIOBucketReplicationRequest, "true")
-	}
-	if dstOpts.Internal.ReplicationValidityCheck {
-		headers.Set(minIOBucketReplicationCheck, "true")
-	}
-	if !dstOpts.Internal.LegalholdTimestamp.IsZero() {
-		headers.Set(minIOBucketReplicationObjectLegalHoldTimestamp, dstOpts.Internal.LegalholdTimestamp.Format(time.RFC3339Nano))
-	}
-	if !dstOpts.Internal.RetentionTimestamp.IsZero() {
-		headers.Set(minIOBucketReplicationObjectRetentionTimestamp, dstOpts.Internal.RetentionTimestamp.Format(time.RFC3339Nano))
-	}
-	if !dstOpts.Internal.TaggingTimestamp.IsZero() {
-		headers.Set(minIOBucketReplicationTaggingTimestamp, dstOpts.Internal.TaggingTimestamp.Format(time.RFC3339Nano))
-	}
+	applyAdvancedPutHeaders(headers, dstOpts.Internal)
 
 	if len(dstOpts.UserTags) != 0 {
 		if tags, _ := tags.NewTags(dstOpts.UserTags, true); tags != nil {

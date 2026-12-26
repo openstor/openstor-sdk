@@ -21,8 +21,11 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
 
+	"github.com/google/uuid"
 	"github.com/openstor/openstor-sdk/v8/pkg/encrypt"
+	"github.com/openstor/openstor-sdk/v8/pkg/s3utils"
 )
 
 // Core - Inherits Client and adds new methods to expose the low level S3 APIs.
@@ -107,12 +110,18 @@ type PutObjectPartOptions struct {
 	SSE                   encrypt.ServerSide
 	CustomHeader, Trailer http.Header
 	DisableContentSha256  bool
+	Internal              AdvancedPutOptions
 }
 
 // PutObjectPart - Upload an object part.
 func (c Core) PutObjectPart(ctx context.Context, bucket, object, uploadID string, partID int,
 	data io.Reader, size int64, opts PutObjectPartOptions,
 ) (ObjectPart, error) {
+	customHeader := make(http.Header, len(opts.CustomHeader))
+	for key, values := range opts.CustomHeader {
+		customHeader[key] = append([]string(nil), values...)
+	}
+	applyAdvancedPutHeaders(customHeader, opts.Internal)
 	p := uploadPartParams{
 		bucketName:   bucket,
 		objectName:   object,
@@ -124,10 +133,53 @@ func (c Core) PutObjectPart(ctx context.Context, bucket, object, uploadID string
 		size:         size,
 		sse:          opts.SSE,
 		streamSha256: !opts.DisableContentSha256,
-		customHeader: opts.CustomHeader,
+		customHeader: customHeader,
 		trailer:      opts.Trailer,
 	}
 	return c.uploadPart(ctx, p)
+}
+
+// UpdateReplicationRetention sends a dedicated authenticated replication
+// retention update. Destination computes its own release date from locally
+// stored duration/state; the request only carries the authenticated source
+// event-hold intent and source identity fields from opts.Internal.
+func (c Core) UpdateReplicationRetention(ctx context.Context, bucketName, objectName string, opts PutObjectOptions) error {
+	if err := s3utilsCheckValidBucketObject(bucketName, objectName); err != nil {
+		return err
+	}
+	urlValues := make(url.Values)
+	urlValues.Set("replication-retention", "")
+	if opts.Internal.SourceVersionID != "" {
+		if opts.Internal.SourceVersionID != nullVersionID {
+			if _, err := uuid.Parse(opts.Internal.SourceVersionID); err != nil {
+				return errInvalidArgument(err.Error())
+			}
+		}
+		urlValues.Set("versionId", opts.Internal.SourceVersionID)
+	}
+	headers := opts.Header()
+	resp, err := c.executeMethod(ctx, http.MethodPut, requestMetadata{
+		bucketName:       bucketName,
+		objectName:       objectName,
+		queryValues:      urlValues,
+		contentSHA256Hex: emptySHA256Hex,
+		customHeader:     headers,
+	})
+	defer closeResponse(resp)
+	if err != nil {
+		return err
+	}
+	if resp != nil && resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
+		return httpRespToErrorResponse(resp, bucketName, objectName)
+	}
+	return nil
+}
+
+func s3utilsCheckValidBucketObject(bucketName, objectName string) error {
+	if err := s3utils.CheckValidBucketName(bucketName); err != nil {
+		return err
+	}
+	return s3utils.CheckValidObjectName(objectName)
 }
 
 // ListObjectParts - List uploaded parts of an incomplete upload.x

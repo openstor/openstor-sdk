@@ -56,11 +56,26 @@ func (r ReplicationStatus) Empty() bool {
 	return r == ""
 }
 
+const (
+	// OpenStor replication source metadata fields. These are authenticated
+	// replication transport fields, not user metadata and never carry
+	// X-OpenStor-Internal-* keys as HTTP headers.
+	minIOBucketSourceVersionID         = "X-OpenStor-Source-Version-Id"
+	minIOBucketSourceChecksumAlgorithm = "X-OpenStor-Source-Checksum-Algorithm"
+	minIOBucketSourceChecksumType      = "X-OpenStor-Source-Checksum-Type"
+	minIOBucketSourceEventHold         = "X-OpenStor-Source-Event-Hold"
+	minIOBucketSourceUploadIdentity    = "X-OpenStor-Source-Upload-Identity"
+)
+
 // AdvancedPutOptions for internal use - to be utilized by replication, ILM transition
 // implementation on MinIO server
 type AdvancedPutOptions struct {
 	SourceVersionID          string
 	SourceETag               string
+	SourceChecksumAlgorithm  string
+	SourceChecksumType       string
+	SourceEventHold          string
+	SourceUploadIdentity     string
 	ReplicationStatus        ReplicationStatus
 	SourceMTime              time.Time
 	ReplicationRequest       bool
@@ -68,6 +83,50 @@ type AdvancedPutOptions struct {
 	TaggingTimestamp         time.Time
 	LegalholdTimestamp       time.Time
 	ReplicationValidityCheck bool
+}
+
+// applyAdvancedPutHeaders serializes authenticated replication/transition
+// options onto an outgoing request.
+func applyAdvancedPutHeaders(header http.Header, internal AdvancedPutOptions) {
+	if !internal.ReplicationStatus.Empty() {
+		header.Set(amzBucketReplicationStatus, string(internal.ReplicationStatus))
+	}
+	if !internal.SourceMTime.IsZero() {
+		header.Set(minIOBucketSourceMTime, internal.SourceMTime.Format(time.RFC3339Nano))
+	}
+	if internal.SourceETag != "" {
+		header.Set(minIOBucketSourceETag, internal.SourceETag)
+	}
+	if internal.SourceVersionID != "" {
+		header.Set(minIOBucketSourceVersionID, internal.SourceVersionID)
+	}
+	if internal.SourceChecksumAlgorithm != "" {
+		header.Set(minIOBucketSourceChecksumAlgorithm, internal.SourceChecksumAlgorithm)
+	}
+	if internal.SourceChecksumType != "" {
+		header.Set(minIOBucketSourceChecksumType, internal.SourceChecksumType)
+	}
+	if internal.SourceEventHold != "" {
+		header.Set(minIOBucketSourceEventHold, internal.SourceEventHold)
+	}
+	if internal.SourceUploadIdentity != "" {
+		header.Set(minIOBucketSourceUploadIdentity, internal.SourceUploadIdentity)
+	}
+	if internal.ReplicationRequest {
+		header.Set(minIOBucketReplicationRequest, "true")
+	}
+	if internal.ReplicationValidityCheck {
+		header.Set(minIOBucketReplicationCheck, "true")
+	}
+	if !internal.LegalholdTimestamp.IsZero() {
+		header.Set(minIOBucketReplicationObjectLegalHoldTimestamp, internal.LegalholdTimestamp.Format(time.RFC3339Nano))
+	}
+	if !internal.RetentionTimestamp.IsZero() {
+		header.Set(minIOBucketReplicationObjectRetentionTimestamp, internal.RetentionTimestamp.Format(time.RFC3339Nano))
+	}
+	if !internal.TaggingTimestamp.IsZero() {
+		header.Set(minIOBucketReplicationTaggingTimestamp, internal.TaggingTimestamp.Format(time.RFC3339Nano))
+	}
 }
 
 // PutObjectOptions represents options specified by user for PutObject call
@@ -219,30 +278,7 @@ func (opts PutObjectOptions) Header() (header http.Header) {
 		header.Set(amzWebsiteRedirectLocation, opts.WebsiteRedirectLocation)
 	}
 
-	if !opts.Internal.ReplicationStatus.Empty() {
-		header.Set(amzBucketReplicationStatus, string(opts.Internal.ReplicationStatus))
-	}
-	if !opts.Internal.SourceMTime.IsZero() {
-		header.Set(minIOBucketSourceMTime, opts.Internal.SourceMTime.Format(time.RFC3339Nano))
-	}
-	if opts.Internal.SourceETag != "" {
-		header.Set(minIOBucketSourceETag, opts.Internal.SourceETag)
-	}
-	if opts.Internal.ReplicationRequest {
-		header.Set(minIOBucketReplicationRequest, "true")
-	}
-	if opts.Internal.ReplicationValidityCheck {
-		header.Set(minIOBucketReplicationCheck, "true")
-	}
-	if !opts.Internal.LegalholdTimestamp.IsZero() {
-		header.Set(minIOBucketReplicationObjectLegalHoldTimestamp, opts.Internal.LegalholdTimestamp.Format(time.RFC3339Nano))
-	}
-	if !opts.Internal.RetentionTimestamp.IsZero() {
-		header.Set(minIOBucketReplicationObjectRetentionTimestamp, opts.Internal.RetentionTimestamp.Format(time.RFC3339Nano))
-	}
-	if !opts.Internal.TaggingTimestamp.IsZero() {
-		header.Set(minIOBucketReplicationTaggingTimestamp, opts.Internal.TaggingTimestamp.Format(time.RFC3339Nano))
-	}
+	applyAdvancedPutHeaders(header, opts.Internal)
 
 	if len(opts.UserTags) != 0 {
 		if tags, _ := tags.NewTags(opts.UserTags, true); tags != nil {
