@@ -125,6 +125,22 @@ func TestAdvancedReplicationHeaders(t *testing.T) {
 		})
 	})
 
+	t.Run("bucket delete", func(t *testing.T) {
+		var got http.Header
+		client := newTestStatClient(t, func(w http.ResponseWriter, r *http.Request) {
+			got = r.Header.Clone()
+			w.WriteHeader(http.StatusNoContent)
+		})
+
+		err := client.RemoveBucketWithOptions(t.Context(), "bucket", RemoveBucketOptions{ForceDelete: true})
+		if err != nil {
+			t.Fatalf("RemoveBucketWithOptions: %v", err)
+		}
+		assertOpenStorReplicationHeaders(t, got, map[string]string{
+			"x-openstor-force-delete": "true",
+		})
+	})
+
 	t.Run("delete", func(t *testing.T) {
 		var got http.Header
 		client := newTestStatClient(t, func(w http.ResponseWriter, r *http.Request) {
