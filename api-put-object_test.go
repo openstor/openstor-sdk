@@ -146,9 +146,9 @@ func Test_SSEHeaders(t *testing.T) {
 }
 
 // TestCompleteUploadOpts checks that the options sent on
-// CompleteMultipartUpload keep opts.Internal. MinIO reads
-// x-minio-source-mtime and x-minio-source-replication-request from the
-// complete request and from nowhere else, so dropping Internal silently
+// CompleteMultipartUpload keep opts.Internal. The destination reads the
+// authenticated X-OpenStor-Source-* replication metadata from the complete
+// request and from nowhere else, so dropping Internal silently
 // discards a preserved modification time on every multipart upload.
 func TestCompleteUploadOpts(t *testing.T) {
 	mtime := time.Date(2026, 8, 21, 15, 42, 50, 543000000, time.UTC)

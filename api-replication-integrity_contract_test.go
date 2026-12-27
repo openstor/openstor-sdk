@@ -163,3 +163,23 @@ func TestReplicationIntegrityWireRequestsContract(t *testing.T) {
 		t.Fatalf("complete source upload identity = %q", got)
 	}
 }
+
+func TestReplicationMetadataRequestStatHeaderContract(t *testing.T) {
+	opts := StatObjectOptions{
+		Checksum: true,
+		Internal: AdvancedGetOptions{ReplicationMetadataRequest: true},
+	}
+	header := opts.Header()
+	if got := header.Get("x-amz-checksum-mode"); got != "ENABLED" {
+		t.Fatalf("checksum mode header = %q, want ENABLED", got)
+	}
+	if got := header.Get("X-OpenStor-Source-Replication-Request"); got != "true" {
+		t.Fatalf("replication metadata request header = %q, want true", got)
+	}
+	for key := range header {
+		lower := strings.ToLower(key)
+		if strings.HasPrefix(lower, "x-openstor-internal-") || strings.HasPrefix(lower, "x-minio-") {
+			t.Fatalf("forbidden stat request header %q", key)
+		}
+	}
+}

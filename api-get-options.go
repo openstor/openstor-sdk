@@ -32,6 +32,7 @@ type AdvancedGetOptions struct {
 	ReplicationDeleteMarker           bool
 	IsReplicationReadyForDeleteMarker bool
 	ReplicationProxyRequest           string
+	ReplicationMetadataRequest        bool
 }
 
 // GetObjectOptions are used to specify additional headers or options
@@ -74,6 +75,9 @@ func (o GetObjectOptions) Header() http.Header {
 	// to site A is proxy'd to site B if object/version missing on site A.
 	if o.Internal.ReplicationProxyRequest != "" {
 		headers.Set(minIOBucketReplicationProxyRequest, o.Internal.ReplicationProxyRequest)
+	}
+	if o.Internal.ReplicationMetadataRequest {
+		headers.Set(minIOBucketReplicationRequest, "true")
 	}
 	if o.Checksum {
 		headers.Set("x-amz-checksum-mode", "ENABLED")

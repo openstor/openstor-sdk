@@ -374,8 +374,8 @@ func (c *Client) uploadPart(ctx context.Context, p uploadPartParams) (ObjectPart
 // options are deliberately dropped here. The following must survive: the SSE-C
 // key, which has to be repeated on every request touching the object, the
 // auto-checksum, which is computed from the completed parts, and opts.Internal,
-// because MinIO reads x-minio-source-mtime and
-// x-minio-source-replication-request from this request and nowhere else.
+// because the destination reads the authenticated X-OpenStor-Source-*
+// replication metadata from this request and nowhere else.
 // Conditional write headers must also reach completion, where the destination
 // object is committed. Sending them only at initiation does not protect it.
 func completeUploadOpts(opts PutObjectOptions) PutObjectOptions {

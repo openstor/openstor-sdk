@@ -19,7 +19,6 @@ func TestObjectInfoReportsInvalidMetadataWithRequestContext(t *testing.T) {
 	}{
 		{"Content-Length", "not-a-number", "Content-Length is not an integer"},
 		{"Last-Modified", "not-a-date", "Last-Modified time format is invalid"},
-		{"X-Minio-Source-Mtime", "not-a-date", "X-Minio-Source-Mtime is not in supported format"},
 		{"Expires", "not-a-date", "Expiry"},
 		{amzTaggingCount, "not-a-number", "x-amz-tagging-count is not an integer"},
 	} {
@@ -47,7 +46,6 @@ func TestObjectInfoReadsSourceTimeTagsAndLifecycleExpiration(t *testing.T) {
 	headers := http.Header{}
 	for name, value := range map[string]string{
 		"Last-Modified":        "Fri, 18 Jul 2025 08:09:10 GMT",
-		"X-Minio-Source-Mtime": "2025-07-17T08:09:10.123456789+01:00",
 		"Expires":              "Sun, 20 Jul 2025 08:09:10 GMT",
 		amzExpiration:          `expiry-date="Mon, 21 Jul 2025 08:09:10 GMT", rule-id="archive-retention"`,
 		amzTaggingHeader:       "team=object+storage&phase=archived",
@@ -66,7 +64,7 @@ func TestObjectInfoReadsSourceTimeTagsAndLifecycleExpiration(t *testing.T) {
 		obj.ETag != "observed" || !obj.IsDeleteMarker {
 		t.Errorf("object metadata = %+v", obj)
 	}
-	if timeStamp := obj.LastModified.UTC().Format(time.RFC3339Nano); timeStamp != "2025-07-17T07:09:10.123456789Z" {
+	if timeStamp := obj.LastModified.UTC().Format(time.RFC3339Nano); timeStamp != "2025-07-18T08:09:10Z" {
 		t.Errorf("source timestamp = %s", timeStamp)
 	}
 	if obj.Expires.Day() != 20 || obj.Expiration.Day() != 21 || obj.ExpirationRuleID != "archive-retention" {
@@ -128,5 +126,18 @@ func TestGetBucketLocationUsesResponseHintAndCachesTheResult(t *testing.T) {
 	}
 	if got := len(calls); got != 1 {
 		t.Errorf("location requests = %d, want 1", got)
+	}
+}
+
+func TestObjectInfoIgnoresLegacySourceMtimeResponseHeader(t *testing.T) {
+	headers := http.Header{}
+	headers.Set("Last-Modified", "Fri, 18 Jul 2025 08:09:10 GMT")
+	headers.Set("X-Minio-Source-Mtime", "not-a-date")
+	obj, err := ToObjectInfo(settingsBucket, annotationObject, headers)
+	if err != nil {
+		t.Fatalf("legacy response header affected canonical metadata: %v", err)
+	}
+	if got := obj.LastModified.UTC().Format(time.RFC3339Nano); got != "2025-07-18T08:09:10Z" {
+		t.Fatalf("LastModified = %s, want Last-Modified header value", got)
 	}
 }
