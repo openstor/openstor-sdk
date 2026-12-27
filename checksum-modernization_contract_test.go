@@ -31,7 +31,7 @@ func TestCompositeChecksumAcceptsOptionalPartCountSuffix(t *testing.T) {
 		t.Fatalf("composite with optional suffix = %v, %v; want %x", got, err, want)
 	}
 
-	for _, suffix := range []string{"-1", "-3", "-not-a-count", "-2-extra"} {
+	for _, suffix := range []string{"-1", "-3", "-+2", "- 2", "-not-a-count", "-2-extra"} {
 		t.Run("rejects"+suffix, func(t *testing.T) {
 			invalid := append([]ObjectPart(nil), parts...)
 			invalid[0].ChecksumSHA256 = base64.StdEncoding.EncodeToString(first[:]) + suffix

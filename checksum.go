@@ -553,7 +553,16 @@ func compositePartChecksumRaw(part ObjectPart, checksumType ChecksumType, partCo
 		return nil, errors.New("no checksum set")
 	}
 	if separator := strings.LastIndexByte(encoded, '-'); separator >= 0 {
-		count, err := strconv.Atoi(encoded[separator+1:])
+		suffix := encoded[separator+1:]
+		if suffix == "" {
+			return nil, errors.New("invalid composite checksum part count: missing digits")
+		}
+		for i := 0; i < len(suffix); i++ {
+			if suffix[i] < '0' || suffix[i] > '9' {
+				return nil, errors.New("invalid composite checksum part count: suffix must contain digits only")
+			}
+		}
+		count, err := strconv.Atoi(suffix)
 		if err != nil {
 			return nil, fmt.Errorf("invalid composite checksum part count: %w", err)
 		}
