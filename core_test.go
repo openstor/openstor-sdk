@@ -876,8 +876,18 @@ func TestCoreMultipartUpload(t *testing.T) {
 				t.Fatal("Error:", err, bucketName, objectName)
 			}
 			parts = append(parts, CompletePart{
-				PartNumber: partID,
-				ETag:       objectPart.ETag,
+				PartNumber:        partID,
+				ETag:              objectPart.ETag,
+				ChecksumCRC32:     objectPart.ChecksumCRC32,
+				ChecksumCRC32C:    objectPart.ChecksumCRC32C,
+				ChecksumSHA1:      objectPart.ChecksumSHA1,
+				ChecksumSHA256:    objectPart.ChecksumSHA256,
+				ChecksumCRC64NVME: objectPart.ChecksumCRC64NVME,
+				ChecksumMD5:       objectPart.ChecksumMD5,
+				ChecksumSHA512:    objectPart.ChecksumSHA512,
+				ChecksumXXHash64:  objectPart.ChecksumXXHash64,
+				ChecksumXXHash3:   objectPart.ChecksumXXHash3,
+				ChecksumXXHash128: objectPart.ChecksumXXHash128,
 			})
 		}
 	}
