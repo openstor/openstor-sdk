@@ -45,14 +45,14 @@ func TestObjectInfoReportsInvalidMetadataWithRequestContext(t *testing.T) {
 func TestObjectInfoReadsSourceTimeTagsAndLifecycleExpiration(t *testing.T) {
 	headers := http.Header{}
 	for name, value := range map[string]string{
-		"Last-Modified":        "Fri, 18 Jul 2025 08:09:10 GMT",
-		"Expires":              "Sun, 20 Jul 2025 08:09:10 GMT",
-		amzExpiration:          `expiry-date="Mon, 21 Jul 2025 08:09:10 GMT", rule-id="archive-retention"`,
-		amzTaggingHeader:       "team=object+storage&phase=archived",
-		amzTaggingCount:        "2",
-		"ETag":                 `"observed"`,
-		"Content-Encoding":     " gzip ",
-		amzDeleteMarker:        "true",
+		"Last-Modified":    "Fri, 18 Jul 2025 08:09:10 GMT",
+		"Expires":          "Sun, 20 Jul 2025 08:09:10 GMT",
+		amzExpiration:      `expiry-date="Mon, 21 Jul 2025 08:09:10 GMT", rule-id="archive-retention"`,
+		amzTaggingHeader:   "team=object+storage&phase=archived",
+		amzTaggingCount:    "2",
+		"ETag":             `"observed"`,
+		"Content-Encoding": " gzip ",
+		amzDeleteMarker:    "true",
 	} {
 		headers.Set(name, value)
 	}
