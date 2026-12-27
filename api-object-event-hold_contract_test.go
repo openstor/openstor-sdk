@@ -20,6 +20,8 @@ package openstor
 import (
 	"io"
 	"net/http"
+	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -133,5 +135,44 @@ func TestEventHoldOnlyDefaultRoundTripDoesNotInventFixedRetention(t *testing.T) 
 	_, legacyMode, legacyValidity, legacyUnit, err := legacyClient.GetObjectLockConfig(t.Context(), settingsBucket)
 	if err != nil || legacyMode == nil || *legacyMode != Governance || legacyValidity != nil || legacyUnit != nil {
 		t.Errorf("legacy event-only view = mode %v, validity %v, unit %v, error %v", legacyMode, legacyValidity, legacyUnit, err)
+	}
+}
+
+func TestEventHoldUploadOptionsValidation(t *testing.T) {
+	invalid := []struct {
+		name     string
+		status   EventHoldStatus
+		duration *EventHoldDuration
+	}{
+		{name: "invalid status", status: EventHoldStatus("BOGUS"), duration: &EventHoldDuration{Days: new(uint(1))}},
+		{name: "on missing duration", status: EventHoldEnabled},
+		{name: "off with duration", status: EventHoldDisabled, duration: &EventHoldDuration{Days: new(uint(1))}},
+		{name: "duration without status", duration: &EventHoldDuration{Days: new(uint(1))}},
+		{name: "both units", status: EventHoldEnabled, duration: &EventHoldDuration{Days: new(uint(1)), Years: new(uint(1))}},
+		{name: "zero days", status: EventHoldEnabled, duration: &EventHoldDuration{Days: new(uint(0))}},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			var requests atomic.Int32
+			client := newTestStatClient(t, func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				w.WriteHeader(http.StatusBadRequest)
+				io.WriteString(w, "<Error><Code>InvalidRequest</Code></Error>")
+			})
+			core := Core{Client: client}
+			opts := PutObjectOptions{EventHold: tc.status, EventHoldDuration: tc.duration}
+			if _, err := core.NewMultipartUpload(t.Context(), settingsBucket, annotationObject, opts); err == nil {
+				t.Error("NewMultipartUpload accepted invalid event-hold options")
+			}
+			if _, err := core.PutObject(t.Context(), settingsBucket, annotationObject, strings.NewReader("payload"), 7, "", "", opts); err == nil {
+				t.Error("Core.PutObject accepted invalid event-hold options")
+			}
+			if _, err := client.PutObject(t.Context(), settingsBucket, annotationObject, strings.NewReader("payload"), 7, opts); err == nil {
+				t.Error("PutObject accepted invalid event-hold options")
+			}
+			if got := requests.Load(); got != 0 {
+				t.Errorf("invalid event-hold options sent %d requests", got)
+			}
+		})
 	}
 }

@@ -303,6 +303,21 @@ func (opts PutObjectOptions) Header() (header http.Header) {
 }
 
 // validate() checks if the UserMetadata map has standard headers or and raises an error if so.
+func (opts PutObjectOptions) validateEventHold() error {
+	if opts.EventHold == "" && opts.EventHoldDuration == nil {
+		return nil
+	}
+	var status *EventHoldStatus
+	if opts.EventHold != "" {
+		value := opts.EventHold
+		status = &value
+	}
+	if err := validateObjectEventHold(status, opts.EventHoldDuration); err != nil {
+		return errInvalidArgument(err.Error())
+	}
+	return nil
+}
+
 func (opts PutObjectOptions) validate(c *Client) (err error) {
 	for k, v := range opts.UserMetadata {
 		if !httpguts.ValidHeaderFieldName(k) || isStandardHeader(k) || isSSEHeader(k) || isStorageClassHeader(k) || isMinioHeader(k) {
@@ -317,6 +332,9 @@ func (opts PutObjectOptions) validate(c *Client) (err error) {
 	}
 	if opts.LegalHold != "" && !opts.LegalHold.IsValid() {
 		return errInvalidArgument(opts.LegalHold.String() + " unsupported legal-hold status")
+	}
+	if err := opts.validateEventHold(); err != nil {
+		return err
 	}
 
 	checkCrc := false

@@ -206,6 +206,9 @@ func (c *Client) putObjectMultipartNoStream(ctx context.Context, bucketName, obj
 // initiateMultipartUpload - Initiates a multipart upload and returns an upload ID.
 func (c *Client) initiateMultipartUpload(ctx context.Context, bucketName, objectName string, opts PutObjectOptions) (initiateMultipartUploadResult, error) {
 	// Input validation.
+	if err := opts.validateEventHold(); err != nil {
+		return initiateMultipartUploadResult{}, err
+	}
 	if err := s3utils.CheckValidBucketName(bucketName); err != nil {
 		return initiateMultipartUploadResult{}, err
 	}

@@ -728,6 +728,9 @@ func (c *Client) putObject(ctx context.Context, bucketName, objectName string, r
 // NOTE: You must have WRITE permissions on a bucket to add an object to it.
 func (c *Client) putObjectDo(ctx context.Context, bucketName, objectName string, reader io.Reader, md5Base64, sha256Hex string, size int64, opts PutObjectOptions) (UploadInfo, error) {
 	// Input validation.
+	if err := opts.validateEventHold(); err != nil {
+		return UploadInfo{}, err
+	}
 	if err := s3utils.CheckValidBucketName(bucketName); err != nil {
 		return UploadInfo{}, err
 	}
