@@ -198,3 +198,40 @@ func TestAbortFailedUploadIgnoresCanceledContext(t *testing.T) {
 		t.Fatalf("expected 1 abort request, got %d", n)
 	}
 }
+
+func TestConditionalRemoveObjectsRejectsXMLUnsafeETag(t *testing.T) {
+	for _, useIter := range []bool{false, true} {
+		t.Run(map[bool]string{false: "channel", true: "iterator"}[useIter], func(t *testing.T) {
+			var requests atomic.Int32
+			client := newTestStatClient(t, func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				w.WriteHeader(http.StatusNoContent)
+			})
+			objects := []ObjectInfo{{Key: "safe-key", ETag: "bad\x00etag"}}
+			opts := RemoveObjectsOptions{UseETag: true}
+			var gotErr error
+			if useIter {
+				results, err := client.RemoveObjectsWithIter(t.Context(), settingsBucket, slices.Values(objects), opts)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for result := range results {
+					gotErr = result.Err
+				}
+			} else {
+				objectsCh := make(chan ObjectInfo, 1)
+				objectsCh <- objects[0]
+				close(objectsCh)
+				for result := range client.RemoveObjects(t.Context(), settingsBucket, objectsCh, opts) {
+					gotErr = result.Err
+				}
+			}
+			if gotErr == nil {
+				t.Error("XML-unsafe conditional ETag did not return an error")
+			}
+			if got := requests.Load(); got != 0 {
+				t.Errorf("XML-unsafe conditional ETag sent %d requests", got)
+			}
+		})
+	}
+}

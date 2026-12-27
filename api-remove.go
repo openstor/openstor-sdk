@@ -242,22 +242,28 @@ type RemoveObjectResult struct {
 }
 
 // generateRemoveMultiObjects - generate the XML request for remove multi objects request
-func generateRemoveMultiObjectsRequest(objects []ObjectInfo) []byte {
+func generateRemoveMultiObjectsRequest(objects []ObjectInfo) ([]byte, error) {
 	return generateRemoveMultiObjectsRequestWithETag(objects, false)
 }
 
-func generateRemoveMultiObjectsRequestWithETag(objects []ObjectInfo, useETag bool) []byte {
+func generateRemoveMultiObjectsRequestWithETag(objects []ObjectInfo, useETag bool) ([]byte, error) {
 	delObjects := []deleteObject{}
 	for _, obj := range objects {
 		object := deleteObject{Key: obj.Key, VersionID: obj.VersionID}
 		if useETag {
+			if hasInvalidXMLChar(obj.ETag) {
+				return nil, errInvalidArgument("conditional ETag deletion requires an XML-safe ETag")
+			}
 			etag := obj.ETag
 			object.ETag = &etag
 		}
 		delObjects = append(delObjects, object)
 	}
-	xmlBytes, _ := xml.Marshal(deleteMultiObjects{Objects: delObjects, Quiet: false})
-	return xmlBytes
+	xmlBytes, err := xml.Marshal(deleteMultiObjects{Objects: delObjects, Quiet: false})
+	if err != nil {
+		return nil, errInvalidArgument("multi-object delete request contains invalid XML characters: " + err.Error())
+	}
+	return xmlBytes, nil
 }
 
 // processRemoveMultiObjectsResponse - parse the remove multi objects web service
@@ -455,7 +461,19 @@ func (c *Client) removeObjectsIter(ctx context.Context, bucketName string, objec
 		}
 
 		// Generate remove multi objects XML request
-		removeBytes := generateRemoveMultiObjectsRequestWithETag(batch, opts.UseETag)
+		removeBytes, err := generateRemoveMultiObjectsRequestWithETag(batch, opts.UseETag)
+		if err != nil {
+			for _, b := range batch {
+				if !yield(RemoveObjectResult{
+					ObjectName:      b.Key,
+					ObjectVersionID: b.VersionID,
+					Err:             err,
+				}) {
+					return false
+				}
+			}
+			return false
+		}
 		// Execute POST on bucket to remove objects.
 		resp, err := c.executeMethod(ctx, http.MethodPost, requestMetadata{
 			bucketName:       bucketName,
@@ -666,7 +684,17 @@ func (c *Client) removeObjects(ctx context.Context, bucketName string, objectsCh
 		}
 
 		// Generate remove multi objects XML request
-		removeBytes := generateRemoveMultiObjectsRequestWithETag(batch, opts.UseETag)
+		removeBytes, marshalErr := generateRemoveMultiObjectsRequestWithETag(batch, opts.UseETag)
+		if marshalErr != nil {
+			for _, b := range batch {
+				resultCh <- RemoveObjectResult{
+					ObjectName:      b.Key,
+					ObjectVersionID: b.VersionID,
+					Err:             marshalErr,
+				}
+			}
+			continue
+		}
 		// Execute POST on bucket to remove objects.
 		resp, err := c.executeMethod(ctx, http.MethodPost, requestMetadata{
 			bucketName:           bucketName,
