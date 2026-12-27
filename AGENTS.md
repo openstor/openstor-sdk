@@ -45,6 +45,7 @@ The SDK is the Go client for OpenStor and standard S3. Its module is `github.com
 - Execute unit tests, race tests, example modules, real S3 reads/writes, and normal `<Days>` RestoreObject XML regressions. Also compile standalone files such as `functional_tests.go` explicitly.
 - Cover bucket/object validation, empty values, incomplete credentials, cancellation, timeouts, redirects, partial responses, service errors, and stream closure.
 - Prove removed APIs, providers, and build chains are absent with negative and static checks, not merely by deleting their tests.
+- Go dependency checksums (`go.sum`) regenerated or verified against the public module proxy with a fresh empty `GOMODCACHE`; never derive or hand-edit checksums from a warm local cache, workspace checkout, or another repository. Module proxies omit symlinks and other non-module files, so local cache archives can disagree with proxy output.
 
 ## 7. Licensing and completion
 

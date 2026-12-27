@@ -104,10 +104,6 @@ type objectLockConfig struct {
 	Rule              *objectLockRule `xml:"Rule,omitempty"`
 }
 
-func newObjectLockConfig(mode *RetentionMode, validity *uint, unit *ValidityUnit) (*objectLockConfig, error) {
-	return newObjectLockConfigWithEventHold(mode, validity, unit, nil)
-}
-
 func newObjectLockConfigWithEventHold(mode *RetentionMode, validity *uint, unit *ValidityUnit, eventHold *EventHoldDuration) (*objectLockConfig, error) {
 	config := &objectLockConfig{ObjectLockEnabled: "Enabled"}
 	if mode == nil && validity == nil && unit == nil && eventHold == nil {

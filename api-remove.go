@@ -241,11 +241,6 @@ type RemoveObjectResult struct {
 	Err error
 }
 
-// generateRemoveMultiObjects - generate the XML request for remove multi objects request
-func generateRemoveMultiObjectsRequest(objects []ObjectInfo) ([]byte, error) {
-	return generateRemoveMultiObjectsRequestWithETag(objects, false)
-}
-
 func generateRemoveMultiObjectsRequestWithETag(objects []ObjectInfo, useETag bool) ([]byte, error) {
 	delObjects := []deleteObject{}
 	for _, obj := range objects {
