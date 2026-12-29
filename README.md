@@ -42,7 +42,7 @@ go mod init example.com/openstor-sdk-example
 go get github.com/openstor/openstor-sdk/v8
 ```
 
-For an existing module, run only the `go get` command. To select a release, append its tag to the module path, for example `@v8.0.1`; see the repository's [tags](https://github.com/openstor/openstor-sdk/tags).
+The SDK is an internal library consumed only by OpenStor application repositories. It has no independent release flow, release artifacts, or version tags. In an existing module, pin a concrete SDK commit with `go get github.com/openstor/openstor-sdk/v8@<commit-sha>`; Go writes the pseudo-version into `go.mod`. Never hand-write a bare SHA or fabricate a pseudo-version, and verify `go.mod` and `go.sum` with `GOWORK=off` and a fresh empty `GOMODCACHE`. Application releases record the pinned SDK commit in their release manifests.
 
 ---
 
@@ -153,7 +153,7 @@ The program logs the uploaded object size and prints `Hello from OpenStor SDK!` 
 ## API reference and compatibility
 
 - [API reference](./docs/API.md): constructors, options, operations, and snippets maintained in this repository.
-- [Go package documentation](https://pkg.go.dev/github.com/openstor/openstor-sdk/v8): exported Go types and methods for published versions.
+- [Go package documentation](https://pkg.go.dev/github.com/openstor/openstor-sdk/v8): exported Go types and methods for pinned module versions.
 - [Credentials](./pkg/credentials): static, environment, file, IAM, and STS providers. The example uses static Signature V4 credentials; supply the session token as the third argument to `NewStaticV4` for temporary credentials.
 - [Encryption helpers](./pkg/encrypt), [notifications](./pkg/notification), [lifecycle](./pkg/lifecycle), and [tags](./pkg/tags).
 

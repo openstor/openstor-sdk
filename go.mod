@@ -12,6 +12,7 @@ require (
 	github.com/klauspost/crc32 v1.3.0
 	github.com/openstor/openstor-kits v1.0.0
 	github.com/rs/xid v1.6.0
+	github.com/secure-io/sio-go v0.3.1
 	github.com/tinylib/msgp v1.6.5
 	github.com/zeebo/xxh3 v1.2.1
 	go.yaml.in/yaml/v3 v3.0.6

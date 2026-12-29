@@ -42,7 +42,7 @@ go mod init example.com/openstor-sdk-example
 go get github.com/openstor/openstor-sdk/v8
 ```
 
-已有模块只需执行 `go get`。需要固定版本时，可在模块路径后加上发布标签，例如 `@v8.0.1`；可用版本见仓库的[标签列表](https://github.com/openstor/openstor-sdk/tags)。
+SDK 是仅供 OpenStor 应用仓库使用的内部库，没有独立的发布流程、发布产物或版本标签。已有模块请使用具体提交固定版本：`go get github.com/openstor/openstor-sdk/v8@<commit-sha>`，由 Go 生成并写入 pseudo-version。不要手写裸 SHA 或伪造 pseudo-version，并应使用 `GOWORK=off` 与全新的空 `GOMODCACHE` 校验 `go.mod` 和 `go.sum`。应用发布会在发布清单中记录所固定的具体 SDK 提交。
 
 ---
 
@@ -153,7 +153,7 @@ go run .
 ## API 与兼容性
 
 - [API 参考](./docs/API.md)：本仓库维护的构造函数、选项、操作及示例片段，使用英文。
-- [Go 包文档](https://pkg.go.dev/github.com/openstor/openstor-sdk/v8)：已发布版本的公开类型和方法。
+- [Go 包文档](https://pkg.go.dev/github.com/openstor/openstor-sdk/v8)：固定模块版本的公开类型和方法。
 - [凭据提供器](./pkg/credentials)：静态凭据、环境变量、文件、IAM 和 STS。示例使用静态 Signature V4 凭据；临时凭据需要将会话令牌传入 `NewStaticV4` 的第三个参数。
 - [加密](./pkg/encrypt)、[事件通知](./pkg/notification)、[生命周期](./pkg/lifecycle)和[标签](./pkg/tags)辅助包。
 

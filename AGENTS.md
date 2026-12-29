@@ -19,12 +19,20 @@ The SDK is the Go client for OpenStor and standard S3. Its module is `github.com
 - SigV2 authentication (`SignatureV2`, `NewStaticV2`, `request-signature-v2.go`, V2 presigning)
 - `NewEnvOtterIO`, `NewEnvMinio`, `FileMinioClient`, MinIO-specific providers, OC/MC configuration import, and legacy compatibility wrappers
 
+### Internal library dependency model
+
+- The SDK is an internal library consumed only by OpenStor application repositories (`openstor`, `openstor-cli`, `dashboard`, and migrator E2E).
+- It has no independent release flow, release artifacts, release images, or version/release tags. CI runs on `main` only (tests, lint, security, and related checks).
+- Consumers pin the SDK in `go.mod` with Go pseudo-versions generated from a concrete commit SHA. Use `go get github.com/openstor/openstor-sdk/v8@<commit-sha>` and let Go write the pseudo-version; never hand-write a bare SHA or fabricate a pseudo-version, and never skip `go.sum` or fresh empty `GOMODCACHE` verification.
+- Application releases pin a concrete SDK commit and record it in their release manifests. Verify `go.mod` and `go.sum` with `GOWORK=off` and a fresh empty `GOMODCACHE`.
+- The module path stays `github.com/openstor/openstor-sdk/v8`. Breaking major-version changes follow Go module path rules.
+
 ## 3. A small, explicit client API is mandatory
 
 1. Public APIs must represent capabilities that actually exist. Do not keep methods that compile but have no supported server path.
 2. Complete the `/v8` breaking change in one step, without `/v7` or old-package compatibility layers.
 3. Model standard S3 behavior separately from OpenStor extensions. Never present an extension as generic S3 behavior.
-4. Removal includes types, methods, examples, tests, documentation, example modules, and release notes.
+4. Removal includes types, methods, examples, tests, documentation, and example modules.
 5. Do not provide fallbacks, shims, or dual implementations for old configuration, environment variables, or clients.
 
 ## 4. Removal and extraction
@@ -45,8 +53,9 @@ The SDK is the Go client for OpenStor and standard S3. Its module is `github.com
 - Execute unit tests, race tests, example modules, real S3 reads/writes, and normal `<Days>` RestoreObject XML regressions. Also compile standalone files such as `functional_tests.go` explicitly.
 - Cover bucket/object validation, empty values, incomplete credentials, cancellation, timeouts, redirects, partial responses, service errors, and stream closure.
 - Prove removed APIs, providers, and build chains are absent with negative and static checks, not merely by deleting their tests.
+- Verify consumer pins as applications do: generate the dependency with `go get github.com/openstor/openstor-sdk/v8@<commit-sha>` or `go get github.com/openstor/openstor-kits@<commit-sha>`, compile with `GOWORK=off` and a fresh empty `GOMODCACHE`, and confirm `go.mod`/`go.sum` checksums; never hand-write a bare SHA or fabricate a pseudo-version.
 - Go dependency checksums (`go.sum`) regenerated or verified against the public module proxy with a fresh empty `GOMODCACHE`; never derive or hand-edit checksums from a warm local cache, workspace checkout, or another repository. Module proxies omit symlinks and other non-module files, so local cache archives can disagree with proxy output.
 
 ## 7. Licensing and completion
 
-Preserve MinIO and third-party copyright, LICENSE, NOTICE, CREDITS, and provenance. Direct OpenStor dependencies must not point to soulteary/minio; third-party transitive dependencies remain unchanged. Completion requires a coherent public API, an unharmed RestoreObject path, no Select/LDAP/RDMA residue, and a consumer that compiles in a clean environment.
+Preserve MinIO and third-party copyright, LICENSE, NOTICE, CREDITS, and provenance. Direct OpenStor dependencies must not point to soulteary/minio; third-party transitive dependencies remain unchanged. Completion requires a coherent public API, an unharmed RestoreObject path, no Select/LDAP/RDMA residue, and a consumer that compiles in a clean environment with `GOWORK=off` and a fresh empty `GOMODCACHE` from a pinned pseudo-version.

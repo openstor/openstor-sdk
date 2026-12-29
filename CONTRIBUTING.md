@@ -4,7 +4,7 @@ Submit issues and pull requests to [openstor/openstor-sdk](https://github.com/op
 
 ## Local development
 
-Use Go 1.27.5 or newer, as declared in [go.mod](./go.mod). Fork or clone the repository, create a branch, and make a focused change. The SDK module and its helper imports use `github.com/openstor/openstor-sdk/v8`; the root Go package is `openstor`.
+Use Go 1.27.5 or newer, as declared in [go.mod](./go.mod). Fork or clone the repository, create a branch, and make a focused change. The SDK module and its helper imports use `github.com/openstor/openstor-sdk/v8`; the root Go package is `openstor`. The SDK is an internal library with no independent release flow, release artifacts, or repository version tags; CI runs on `main` only. Consumers pin Go pseudo-versions generated from concrete commits with `go get github.com/openstor/openstor-sdk/v8@<commit-sha>`.
 
 The `go.mod` tool directive pins golangci-lint v2.15.0. Keep its transitive dependencies compatible with that release, including `gobwas/glob v0.2.3`, `nishanths/exhaustive v0.15.0`, and `nishanths/predeclared v0.3.0`. Do not upgrade those modules independently without checking the linter APIs. Run `make lint` after updating tool dependencies.
 
@@ -53,4 +53,4 @@ Do not run that program without `SERVER_ENDPOINT`: it exits before making reques
 
 ## Pull requests
 
-Explain the problem, the resulting behavior, and your verification. Link a related issue when one exists. Keep README commands, API examples, and the [Chinese quick start](./README_zh_CN.md) consistent when changing user-facing behavior. Release preparation is described in [MAINTAINERS.md](./MAINTAINERS.md).
+Explain the problem, the resulting behavior, and your verification. Link a related issue when one exists. Keep README commands, API examples, and the [Chinese quick start](./README_zh_CN.md) consistent when changing user-facing behavior. Dependency pinning and maintainer rules are described in [MAINTAINERS.md](./MAINTAINERS.md).
