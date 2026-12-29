@@ -10,7 +10,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/klauspost/compress v1.21.0
 	github.com/klauspost/crc32 v1.3.0
-	github.com/openstor/openstor-kits v1.0.0
+	github.com/openstor/openstor-kits v0.0.0-20261229100925-93b7a7183354
 	github.com/rs/xid v1.6.0
 	github.com/secure-io/sio-go v0.3.1
 	github.com/tinylib/msgp v1.6.5
