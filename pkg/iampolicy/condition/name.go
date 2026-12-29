@@ -21,6 +21,7 @@ import (
 	"fmt"
 )
 
+// Name is a condition function name.
 type Name string
 
 const (

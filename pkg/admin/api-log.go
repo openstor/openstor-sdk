@@ -71,7 +71,6 @@ func (adm AdminClient) GetLogs(ctx context.Context, node string, lineCnt int, lo
 				case logCh <- info:
 				}
 			}
-
 		}
 	}(logCh)
 

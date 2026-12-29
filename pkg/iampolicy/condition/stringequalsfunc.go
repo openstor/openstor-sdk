@@ -90,7 +90,7 @@ func (f stringNotEqualsFunc) Name() Name {
 }
 
 func (f stringNotEqualsFunc) String() string {
-	return toStringEqualsFuncString(stringNotEquals, f.stringEqualsFunc.k, f.stringEqualsFunc.values)
+	return toStringEqualsFuncString(stringNotEquals, f.k, f.values)
 }
 
 func valuesToStringSlice(n Name, values ValueSet) ([]string, error) {

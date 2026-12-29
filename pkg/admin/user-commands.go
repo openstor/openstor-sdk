@@ -146,7 +146,7 @@ func (adm *AdminClient) ListUsers(ctx context.Context) (map[string]UserInfo, err
 		return nil, err
 	}
 
-	var users = make(map[string]UserInfo)
+	users := make(map[string]UserInfo)
 	if err = json.Unmarshal(data, &users); err != nil {
 		return nil, err
 	}
@@ -190,7 +190,6 @@ func (adm *AdminClient) GetUserInfo(ctx context.Context, name string) (u UserInf
 
 // SetUser - sets a user info.
 func (adm *AdminClient) SetUser(ctx context.Context, accessKey, secretKey string, status AccountStatus) error {
-
 	if !auth.IsAccessKeyValid(accessKey) {
 		return auth.ErrInvalidAccessKeyLength
 	}
@@ -330,7 +329,7 @@ func (adm *AdminClient) AddServiceAccount(ctx context.Context, opts AddServiceAc
 type UpdateServiceAccountReq struct {
 	NewPolicy    *iampolicy.Policy `json:"newPolicy,omitempty"`
 	NewSecretKey string            `json:"newSecretKey,omitempty"`
-	NewStatus    string            `json:"newStatus,omityempty"`
+	NewStatus    string            `json:"newStatus,omitempty"`
 }
 
 // UpdateServiceAccount - edit an existing service account

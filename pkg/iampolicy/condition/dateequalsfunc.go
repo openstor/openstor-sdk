@@ -83,7 +83,7 @@ func (f dateNotEqualsFunc) Name() Name {
 }
 
 func (f dateNotEqualsFunc) String() string {
-	return toDateEqualsFuncString(dateNotEquals, f.dateEqualsFunc.k, f.dateEqualsFunc.value)
+	return toDateEqualsFuncString(dateNotEquals, f.k, f.value)
 }
 
 func valueToTime(n Name, values ValueSet) (v time.Time, err error) {
@@ -107,7 +107,6 @@ func valueToTime(n Name, values ValueSet) (v time.Time, err error) {
 	}
 
 	return v, nil
-
 }
 
 // newDateEqualsFunc - returns new DateEquals function.

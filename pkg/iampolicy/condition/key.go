@@ -210,18 +210,6 @@ var CommonKeys = append([]Key{
 	AWSUsername,
 }, JWTKeys...)
 
-func substFuncFromValues(values map[string][]string) func(string) string {
-	return func(v string) string {
-		for _, key := range CommonKeys {
-			// Empty values are not supported for policy variables.
-			if rvalues, ok := values[key.Name()]; ok && rvalues[0] != "" {
-				v = strings.Replace(v, key.VarName(), rvalues[0], -1)
-			}
-		}
-		return v
-	}
-}
-
 // IsValid - checks if key is valid or not.
 func (key Key) IsValid() bool {
 	// Bare prefix forms ("s3:ExistingObjectTag/" with no tag-key) are

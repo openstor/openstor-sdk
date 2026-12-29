@@ -14,6 +14,7 @@ import (
 	"time"
 )
 
+// CPUInfoStat contains CPU metadata reported by the host.
 type CPUInfoStat struct {
 	CPU        int32    `json:"cpu"`
 	VendorID   string   `json:"vendorId"`
@@ -30,6 +31,7 @@ type CPUInfoStat struct {
 	Microcode  string   `json:"microcode"`
 }
 
+// CPUTimesStat contains CPU time counters reported by the host.
 type CPUTimesStat struct {
 	CPU       string  `json:"cpu"`
 	User      float64 `json:"user"`
@@ -44,6 +46,7 @@ type CPUTimesStat struct {
 	GuestNice float64 `json:"guestNice"`
 }
 
+// DiskIOCountersStat contains disk I/O counters for a device.
 type DiskIOCountersStat struct {
 	ReadCount        uint64 `json:"readCount"`
 	MergedReadCount  uint64 `json:"mergedReadCount"`
@@ -61,6 +64,7 @@ type DiskIOCountersStat struct {
 	Label            string `json:"label"`
 }
 
+// DiskUsageStat contains filesystem capacity and usage values.
 type DiskUsageStat struct {
 	Path              string  `json:"path"`
 	Fstype            string  `json:"fstype"`
@@ -74,6 +78,7 @@ type DiskUsageStat struct {
 	InodesUsedPercent float64 `json:"inodesUsedPercent"`
 }
 
+// HostInfoStat contains host operating-system and hardware metadata.
 type HostInfoStat struct {
 	Hostname             string `json:"hostname"`
 	Uptime               uint64 `json:"uptime"`
@@ -90,6 +95,7 @@ type HostInfoStat struct {
 	HostID               string `json:"hostId"`
 }
 
+// HostTemperatureStat contains one host temperature sensor reading.
 type HostTemperatureStat struct {
 	SensorKey   string  `json:"sensorKey"`
 	Temperature float64 `json:"temperature"`
@@ -97,6 +103,7 @@ type HostTemperatureStat struct {
 	Critical    float64 `json:"sensorCritical"`
 }
 
+// HostUserStat contains one logged-in host user session.
 type HostUserStat struct {
 	User     string `json:"user"`
 	Terminal string `json:"terminal"`
@@ -104,6 +111,7 @@ type HostUserStat struct {
 	Started  int    `json:"started"`
 }
 
+// MemorySwapMemoryStat contains swap memory statistics.
 type MemorySwapMemoryStat struct {
 	Total       uint64  `json:"total"`
 	Used        uint64  `json:"used"`
@@ -117,6 +125,7 @@ type MemorySwapMemoryStat struct {
 	PgMajFault  uint64  `json:"pgMajFault"`
 }
 
+// MemoryVirtualMemoryStat contains virtual memory statistics.
 type MemoryVirtualMemoryStat struct {
 	Total          uint64  `json:"total"`
 	Available      uint64  `json:"available"`
@@ -158,6 +167,7 @@ type MemoryVirtualMemoryStat struct {
 	AnonHugePages  uint64  `json:"anonHugePages"`
 }
 
+// ProcessIOCountersStat contains read and write counters for a process.
 type ProcessIOCountersStat struct {
 	ReadCount  uint64 `json:"readCount"`
 	WriteCount uint64 `json:"writeCount"`
@@ -165,6 +175,7 @@ type ProcessIOCountersStat struct {
 	WriteBytes uint64 `json:"writeBytes"`
 }
 
+// ProcessMemoryInfoStat contains memory statistics for a process.
 type ProcessMemoryInfoStat struct {
 	RSS    uint64 `json:"rss"`
 	VMS    uint64 `json:"vms"`
@@ -175,6 +186,7 @@ type ProcessMemoryInfoStat struct {
 	Swap   uint64 `json:"swap"`
 }
 
+// ProcessMemoryMapsStat contains one memory mapping entry for a process.
 type ProcessMemoryMapsStat struct {
 	Path         string `json:"path"`
 	Rss          uint64 `json:"rss"`
@@ -189,11 +201,13 @@ type ProcessMemoryMapsStat struct {
 	Swap         uint64 `json:"swap"`
 }
 
+// ProcessNumCtxSwitchesStat contains context switch counts for a process.
 type ProcessNumCtxSwitchesStat struct {
 	Voluntary   int64 `json:"voluntary"`
 	Involuntary int64 `json:"involuntary"`
 }
 
+// ProcessPageFaultsStat contains page fault counts for a process.
 type ProcessPageFaultsStat struct {
 	MinorFaults      uint64 `json:"minorFaults"`
 	MajorFaults      uint64 `json:"majorFaults"`
@@ -201,6 +215,7 @@ type ProcessPageFaultsStat struct {
 	ChildMajorFaults uint64 `json:"childMajorFaults"`
 }
 
+// Latency contains latency percentiles and bounds.
 type Latency struct {
 	Avg          float64 `json:"avg_secs,omitempty"`
 	Percentile50 float64 `json:"percentile50_secs,omitempty"`
@@ -210,6 +225,7 @@ type Latency struct {
 	Max          float64 `json:"max_secs,omitempty"`
 }
 
+// Throughput contains throughput percentiles and bounds.
 type Throughput struct {
 	Avg          float64 `json:"avg_bytes_per_sec,omitempty"`
 	Percentile50 float64 `json:"percentile50_bytes_per_sec,omitempty"`
@@ -219,6 +235,7 @@ type Throughput struct {
 	Max          float64 `json:"max_bytes_per_sec,omitempty"`
 }
 
+// Info contains SMART and device metadata for a disk.
 type Info struct {
 	Device string `json:"device"`
 
@@ -229,6 +246,7 @@ type Info struct {
 	Error string `json:"error,omitempty"`
 }
 
+// AtaInfo contains ATA SMART metadata for a disk.
 type AtaInfo struct {
 	LUWWNDeviceID         string `json:"scsiLuWWNDeviceID,omitempty"`
 	SerialNum             string `json:"serialNum,omitempty"`
@@ -243,6 +261,7 @@ type AtaInfo struct {
 	Transport             string `json:"transport,omitempty"`
 }
 
+// ScsiInfo contains SCSI metadata for a disk.
 type ScsiInfo struct {
 	CapacityBytes int64  `json:"scsiCapacityBytes,omitempty"`
 	ModeSenseBuf  string `json:"scsiModeSenseBuf,omitempty"`
@@ -252,6 +271,7 @@ type ScsiInfo struct {
 	RPM           int64  `json:"sciRpm,omitempty"`
 }
 
+// NvmeInfo contains NVMe metadata for a disk.
 type NvmeInfo struct {
 	SerialNum       string `json:"serialNum,omitempty"`
 	VendorID        string `json:"vendorId,omitempty"`
@@ -275,6 +295,8 @@ type NvmeInfo struct {
 }
 
 // HealthInfo is the OpenStor cluster health response.
+//
+//nolint:revive // HealthInfo is the established exported API name.
 type HealthInfo struct {
 	TimeStamp time.Time          `json:"timestamp,omitempty"`
 	Error     string             `json:"error,omitempty"`
@@ -422,6 +444,8 @@ type NetPerfInfo struct {
 }
 
 // HealthDataType is a typed health data selector.
+//
+//nolint:revive // HealthDataType is the established exported API name.
 type HealthDataType string
 
 // Health data type selectors.

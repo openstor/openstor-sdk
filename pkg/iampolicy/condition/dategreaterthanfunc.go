@@ -82,7 +82,7 @@ func (f dateGreaterThanEqualsFunc) Name() Name {
 }
 
 func (f dateGreaterThanEqualsFunc) String() string {
-	return toDateGreaterThanFuncString(dateNotEquals, f.dateGreaterThanFunc.k, f.dateGreaterThanFunc.value)
+	return toDateGreaterThanFuncString(dateNotEquals, f.k, f.value)
 }
 
 // newDateGreaterThanFunc - returns new DateGreaterThan function.

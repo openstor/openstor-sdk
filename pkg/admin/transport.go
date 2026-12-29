@@ -163,6 +163,8 @@ func NormalizeAdminResponse(resp *http.Response, err error) (*http.Response, err
 }
 
 // AdminTransport normalizes Admin requests and refuses redirects.
+//
+//nolint:revive // AdminTransport is the established exported API name.
 type AdminTransport struct{ Base http.RoundTripper }
 
 // RoundTrip implements http.RoundTripper.

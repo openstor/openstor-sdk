@@ -252,46 +252,6 @@ var supportedActions = map[Action]struct{}{
 	AllActions:                             {},
 }
 
-// List of all supported object actions.
-var supportedObjectActions = map[Action]struct{}{
-	AllActions:                           {},
-	AbortMultipartUploadAction:           {},
-	DeleteObjectAction:                   {},
-	GetObjectAction:                      {},
-	GetObjectAttributesAction:            {},
-	GetObjectVersionAttributesAction:     {},
-	GetIncompleteUploadAction:            {},
-	ListMultipartUploadPartsAction:       {},
-	PutObjectAction:                      {},
-	BypassGovernanceRetentionAction:      {},
-	PutObjectRetentionAction:             {},
-	GetObjectRetentionAction:             {},
-	PutObjectLegalHoldAction:             {},
-	GetObjectLegalHoldAction:             {},
-	GetObjectTaggingAction:               {},
-	PutObjectTaggingAction:               {},
-	DeleteObjectTaggingAction:            {},
-	GetObjectVersionAction:               {},
-	GetObjectVersionTaggingAction:        {},
-	DeleteObjectVersionAction:            {},
-	DeleteObjectVersionTaggingAction:     {},
-	PutObjectVersionTaggingAction:        {},
-	ReplicateObjectAction:                {},
-	ReplicateDeleteAction:                {},
-	ReplicateTagsAction:                  {},
-	GetObjectVersionForReplicationAction: {},
-}
-
-// isObjectAction - returns whether action is object type or not.
-func (action Action) isObjectAction() bool {
-	for supAction := range supportedObjectActions {
-		if action.Match(supAction) {
-			return true
-		}
-	}
-	return false
-}
-
 // Match - matches action name with action patter.
 func (action Action) Match(a Action) bool {
 	return wildcardMatch(string(action), string(a))
@@ -310,7 +270,7 @@ func (action Action) IsValid() bool {
 type actionConditionKeyMap map[Action]condition.KeySet
 
 func (a actionConditionKeyMap) Lookup(action Action) condition.KeySet {
-	var ckeysMerged = condition.NewKeySet(condition.CommonKeys...)
+	ckeysMerged := condition.NewKeySet(condition.CommonKeys...)
 	for act, ckey := range a {
 		if action.Match(act) {
 			ckeysMerged.Merge(ckey)

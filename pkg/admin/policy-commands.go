@@ -75,7 +75,7 @@ func (adm *AdminClient) ListCannedPolicies(ctx context.Context) (map[string]*iam
 		return nil, err
 	}
 
-	var policies = make(map[string]*iampolicy.Policy)
+	policies := make(map[string]*iampolicy.Policy)
 	if err = json.Unmarshal(respBytes, &policies); err != nil {
 		return nil, err
 	}

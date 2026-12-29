@@ -92,7 +92,7 @@ func (f notIPAddressFunc) Name() Name {
 }
 
 func (f notIPAddressFunc) String() string {
-	return toIPAddressFuncString(notIPAddress, f.ipAddressFunc.k, f.ipAddressFunc.values)
+	return toIPAddressFuncString(notIPAddress, f.k, f.values)
 }
 
 func valuesToIPNets(n Name, values ValueSet) ([]*net.IPNet, error) {

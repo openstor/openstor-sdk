@@ -81,7 +81,7 @@ func (f numericLessThanEqualsFunc) Name() Name {
 }
 
 func (f numericLessThanEqualsFunc) String() string {
-	return toNumericLessThanFuncString(numericLessThanEquals, f.numericLessThanFunc.k, f.numericLessThanFunc.value)
+	return toNumericLessThanFuncString(numericLessThanEquals, f.k, f.value)
 }
 
 // newNumericLessThanFunc - returns new NumericLessThan function.

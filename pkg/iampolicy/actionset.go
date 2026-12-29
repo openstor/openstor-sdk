@@ -48,7 +48,6 @@ func (actionSet ActionSet) Match(action Action) bool {
 		if r.Match(action) {
 			return true
 		}
-
 	}
 
 	return false

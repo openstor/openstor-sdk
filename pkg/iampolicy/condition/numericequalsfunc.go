@@ -83,7 +83,7 @@ func (f numericNotEqualsFunc) Name() Name {
 }
 
 func (f numericNotEqualsFunc) String() string {
-	return toNumericEqualsFuncString(numericNotEquals, f.numericEqualsFunc.k, f.numericEqualsFunc.value)
+	return toNumericEqualsFuncString(numericNotEquals, f.k, f.value)
 }
 
 func valueToInt(n Name, values ValueSet) (v int, err error) {
@@ -111,7 +111,6 @@ func valueToInt(n Name, values ValueSet) (v int, err error) {
 	}
 
 	return v, nil
-
 }
 
 // newNumericEqualsFunc - returns new NumericEquals function.
