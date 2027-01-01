@@ -46,6 +46,7 @@ The SDK is the Go client for OpenStor and standard S3. Its module is `github.com
 - Use `OPENSTOR_*` and the OpenStor CLI configuration format (`$HOME/.openstor-cli/config.json` on Unix; `%USERPROFILE%\openstor-cli\config.json` on Windows), overridden only by `OPENSTOR_SHARED_CREDENTIALS_FILE` and `OPENSTOR_ALIAS`.
 - `NewEnvOpenStor` checks `OPENSTOR_ROOT_USER`/`OPENSTOR_ROOT_PASSWORD` first, then `OPENSTOR_ACCESS_KEY`/`OPENSTOR_SECRET_KEY`. Any partially populated credential pair returns an explicit error; anonymous credentials are allowed only when all credential variables are absent.
 - Never replay mutations across protocols or expose secrets, tokens, or signing material in errors.
+- `EncryptData`/`DecryptData` must derive keys with Argon2id in production code. Never place weak/test-only key derivation functions (such as SHA-256 expansion on a password) or test downgrade helpers in non-test `.go` files — CodeQL `go/weak-sensitive-data-hashing` flags them and production binaries should never contain them. Keep cheap test-only derivers in `_test.go` files and pass them to the concurrency-safe `SetIDKeyForTesting` hook (nil overrides panic; stale restores never clobber newer overrides).
 - Use the ordinary Go SigV4 S3 HTTP path. Do not retain SigV2, RDMA build tags, or alternate transports.
 
 ## 6. Verification

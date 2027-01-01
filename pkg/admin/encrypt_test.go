@@ -21,6 +21,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"fmt"
+	"sync"
 	"testing"
 )
 
@@ -94,4 +95,105 @@ func TestDecryptData(t *testing.T) {
 			}
 		})
 	}
+}
+
+// testKDF expands password and salt deterministically without slow key
+// derivation or cryptographic hashes. It is only used in tests.
+func testKDF(password, salt, _, _ []byte, keyLen uint32) []byte {
+	if keyLen == 0 {
+		return nil
+	}
+	seed := make([]byte, 0, len(password)+len(salt))
+	seed = append(seed, password...)
+	seed = append(seed, salt...)
+	if len(seed) == 0 {
+		seed = []byte{1}
+	}
+	out := make([]byte, keyLen)
+	for i := range out {
+		out[i] = seed[i%len(seed)] ^ byte(i*31) ^ byte(i>>8)
+	}
+	return out
+}
+
+func TestSetIDKeyForTestingContract(t *testing.T) {
+	// nil override must fail explicitly.
+	t.Run("nil rejected", func(t *testing.T) {
+		defer func() {
+			if r := recover(); r == nil {
+				t.Fatal("SetIDKeyForTesting(nil) did not panic")
+			}
+		}()
+		_ = SetIDKeyForTesting(nil)
+	})
+
+	// Stale or repeated restore must not clobber a newer active override.
+	t.Run("restore only current override and idempotent", func(t *testing.T) {
+		callsA, callsB := 0, 0
+		kdfA := func(password, salt, secret, data []byte, keyLen uint32) []byte {
+			callsA++
+			return testKDF(password, salt, secret, data, keyLen)
+		}
+		kdfB := func(password, salt, secret, data []byte, keyLen uint32) []byte {
+			callsB++
+			return testKDF(password, salt, secret, data, keyLen)
+		}
+
+		rA := SetIDKeyForTesting(kdfA)
+		rB := SetIDKeyForTesting(kdfB)
+
+		// Stale restore for A while B is active must be a no-op.
+		rA()
+		rA()
+		_, err := EncryptData("pw", []byte("payload"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if callsB != 1 || callsA != 0 {
+			t.Fatalf("expected only B called after stale rA(), got callsA=%d callsB=%d", callsA, callsB)
+		}
+
+		// Restoring B returns to A; restoring A again returns to default.
+		rB()
+		_, err = EncryptData("pw", []byte("payload"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if callsA != 1 {
+			t.Fatalf("expected A called after rB(), got callsA=%d", callsA)
+		}
+		rA()
+		_, err = EncryptData("pw", []byte("payload"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if callsA != 1 || callsB != 1 {
+			t.Fatalf("expected default KDF after final rA(), got callsA=%d callsB=%d", callsA, callsB)
+		}
+	})
+
+	// Concurrent overrides and encrypts must be data-race free under -race.
+	t.Run("concurrent override and encrypt", func(t *testing.T) {
+		restoreDefault := SetIDKeyForTesting(testKDF)
+		defer restoreDefault()
+
+		var wg sync.WaitGroup
+		for g := 0; g < 8; g++ {
+			wg.Add(1)
+			go func(id int) {
+				defer wg.Done()
+				for i := 0; i < 20; i++ {
+					r := SetIDKeyForTesting(testKDF)
+					_, err := EncryptData("pw", []byte(fmt.Sprintf("g=%d i=%d", id, i)))
+					if err != nil {
+						t.Errorf("EncryptData failed: %v", err)
+						r()
+						return
+					}
+					r()
+				}
+			}(g)
+		}
+		wg.Wait()
+	})
 }

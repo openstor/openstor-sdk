@@ -20,46 +20,49 @@ package admin
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/binary"
 	"errors"
 	"io"
 	"math"
+	"sync/atomic"
 
 	"github.com/secure-io/sio-go"
 	"github.com/secure-io/sio-go/sioutil"
 	"golang.org/x/crypto/argon2"
 )
 
-var idKey func([]byte, []byte, []byte, []byte, uint32) []byte
+type keyDeriver struct {
+	fn func([]byte, []byte, []byte, []byte, uint32) []byte
+}
+
+var idKey atomic.Pointer[keyDeriver]
 
 func init() {
-	idKey = func(password, salt, secret, data []byte, keyLen uint32) []byte {
-		return argon2.IDKey(password, salt, 1, 64*1024, 4, keyLen)
-	}
+	idKey.Store(&keyDeriver{fn: argon2IDKey})
+}
+
+func argon2IDKey(password, salt, _, _ []byte, keyLen uint32) []byte {
+	return argon2.IDKey(password, salt, 1, 64*1024, 4, keyLen)
 }
 
 // SetIDKeyForTesting overrides the package-level Argon2id key derivation
-// function. This is intended for tests only: the default Argon2id parameters
-// (1 iteration, 64 MiB, 4 threads) are deliberately expensive and become
-// unbearably slow under -race because the Go race detector instruments every
-// memory access in the 64 MiB working set, which drastically slows the
-// large-loop XOR kernel and was observed to wedge the cmd/ test suite past
-// its 20-minute deadline. Tests that exercise saveServerConfig / DecryptData
-// indirectly (e.g. via initAllSubsystems) should call this with a cheap key
-// derivation function (see SetCheapTestIDKey).
+// function. It is intended only for test binaries: the default Argon2id
+// parameters (1 iteration, 64 MiB, 4 threads) are deliberately expensive and
+// slow under -race, so tests that repeatedly call EncryptData/DecryptData in
+// one process may inject a deterministic test-only deriver defined in their
+// own _test.go files. Production callers must never override it. Passing nil
+// panics immediately. The returned restore function restores the previous
+// deriver only while this override is still active and may be called more
+// than once safely.
 func SetIDKeyForTesting(fn func([]byte, []byte, []byte, []byte, uint32) []byte) (restore func()) {
-	prev := idKey
-	idKey = fn
-	return func() { idKey = prev }
-}
-
-// SetCheapTestIDKey installs a deterministic, non-cryptographic key derivation
-// function suitable only for tests. It expands the password+salt into a
-// keyLen-byte key by repeating SHA-256, which is roughly five orders of
-// magnitude faster than the production Argon2id parameters under -race.
-func SetCheapTestIDKey() (restore func()) {
-	return SetIDKeyForTesting(cheapTestIDKey)
+	if fn == nil {
+		panic("admin: SetIDKeyForTesting called with nil key derivation function")
+	}
+	prev := idKey.Load()
+	cur := &keyDeriver{fn: fn}
+	idKey.Store(cur)
+	return func() {
+		idKey.CompareAndSwap(cur, prev)
+	}
 }
 
 // EncryptData encrypts the data with an unique key
@@ -73,7 +76,7 @@ func EncryptData(password string, data []byte) ([]byte, error) {
 	salt := sioutil.MustRandom(32)
 
 	// Derive an unique 256 bit key from the password and the random salt.
-	key := idKey([]byte(password), salt, nil, nil, 32)
+	key := idKey.Load().fn([]byte(password), salt, nil, nil, 32)
 
 	var (
 		id     byte
@@ -148,7 +151,7 @@ func DecryptData(password string, data io.Reader) ([]byte, error) {
 		return nil, err
 	}
 
-	key := idKey([]byte(password), salt[:], nil, nil, 32)
+	key := idKey.Load().fn([]byte(password), salt[:], nil, nil, 32)
 	var (
 		err    error
 		stream *sio.Stream
@@ -178,27 +181,3 @@ const (
 	aesGcm   = 0x00
 	c20p1305 = 0x01
 )
-
-// cheapTestIDKey is a deterministic key derivation function used only by
-// SetCheapTestIDKey. It is intentionally NOT cryptographically strong: callers
-// outside of tests must keep using the Argon2id-based default. The keyLen
-// parameter is a uint32 to match the Argon2 IDKey signature; only the lower
-// 32 bits are used.
-func cheapTestIDKey(password, salt, _, _ []byte, keyLen uint32) []byte {
-	if keyLen == 0 {
-		return nil
-	}
-	out := make([]byte, 0, keyLen)
-	var counter uint32
-	for uint32(len(out)) < keyLen {
-		var ctr [4]byte
-		binary.BigEndian.PutUint32(ctr[:], counter)
-		h := sha256.New()
-		_, _ = h.Write(password)
-		_, _ = h.Write(salt)
-		_, _ = h.Write(ctr[:])
-		out = h.Sum(out)
-		counter++
-	}
-	return out[:keyLen]
-}
